@@ -480,6 +480,62 @@ tr:hover .rowacts{display:inline-flex}
 .ctchip:hover{border-color:var(--gold2)}
 .ctchip.on{background:var(--gold2);border-color:var(--gold2);color:#1b1b1b;font-weight:600}
 select.tfilter{padding:7px 9px}
+
+/* ---- Super Chat ---- */
+.sc-card{padding:0;overflow:hidden}
+.sc-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sc-title{font-size:16px;font-weight:700}
+.sc-sub{font-size:12px;color:var(--mut);margin-top:2px}
+.sc-agent{width:auto;max-width:170px;font-size:12.5px;padding:6px 8px}
+.sc-sw{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:4px 12px 4px 4px;cursor:pointer;font-size:12px;font-weight:600;color:var(--mut);white-space:nowrap}
+.sc-sw:disabled{opacity:.5;cursor:not-allowed}
+.sc-sw .sc-knob{width:20px;height:20px;border-radius:50%;background:#B9B6AC;display:block;transition:background .15s}
+.sc-sw.on{color:#1E7B3C;border-color:#34C759;background:rgba(52,199,89,.10)}
+.sc-sw.on .sc-knob{background:#34C759}
+.sc-note{font-size:12px;color:var(--mut);padding:8px 16px;background:var(--panel2);line-height:1.5}
+.sc-thread{max-height:420px;min-height:120px;overflow-y:auto;padding:14px 14px 6px;background:#fff;display:flex;flex-direction:column;gap:2px}
+.sc-empty{margin:auto;color:var(--mut);font-size:13px;padding:24px 0}
+.sc-day{align-self:center;font-size:11px;color:#8E8E93;margin:8px 0 6px}
+.sc-row{display:flex;flex-direction:column;max-width:78%;margin-bottom:6px}
+.sc-row.in{align-self:flex-start;align-items:flex-start}
+.sc-row.out{align-self:flex-end;align-items:flex-end}
+.sc-bub{padding:8px 13px;border-radius:19px;font-size:14.5px;line-height:1.38;white-space:pre-wrap;word-break:break-word}
+.sc-row.in .sc-bub{background:#E9E9EB;color:#111;border-bottom-left-radius:5px}
+.sc-row.out .sc-bub{background:#0A84FF;color:#fff;border-bottom-right-radius:5px}
+.sc-row.out .sc-bub.bad{background:#fff;color:#B3261E;border:1px solid #E0A8A4}
+.sc-meta{font-size:10.5px;color:#8E8E93;margin:3px 6px 0}
+.sc-sugl{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--mut);padding:10px 16px 0;text-transform:uppercase}
+.sc-sugs{display:flex;flex-direction:column;gap:6px;padding:8px 14px 2px}
+.sc-sug{text-align:left;border:1px solid #BFD9FF;background:#F2F8FF;color:#0A5FCC;border-radius:14px;padding:8px 12px;font-size:13px;line-height:1.4;cursor:pointer;font-family:inherit}
+.sc-sug:hover{background:#E4F0FF}
+.sc-comp{display:flex;align-items:flex-end;gap:8px;padding:10px 14px 4px}
+.sc-comp textarea{flex:1;border-radius:19px;padding:9px 14px;font-size:14.5px;line-height:1.35;resize:none;min-height:38px;max-height:120px;border:1px solid #C7C7CC;background:#fff}
+.sc-send{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:#0A84FF;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-bottom:2px}
+.sc-send:disabled{opacity:.5}
+.sc-send svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.sc-foot{padding:2px 16px 12px;font-size:11.5px}
+.sc-phone{color:var(--mut);text-decoration:underline;cursor:pointer}
+.sc-agents{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:14px}
+@media(max-width:1250px){.sc-agents{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.sc-agents{grid-template-columns:1fr}.sc-row{max-width:88%}}
+.sc-acard{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:14px;cursor:pointer;box-shadow:var(--shadow)}
+.sc-acard.on{border-color:var(--gold2);box-shadow:0 0 0 2px var(--goldsoft)}
+.sc-ahead{display:flex;align-items:center;gap:7px;font-size:15px}
+.sc-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.sc-role{margin-left:auto;font-size:11px;color:var(--mut)}
+.sc-aline{font-size:12px;color:var(--mut);margin:3px 0 10px}
+.sc-anums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sc-anums b{display:block;font-size:19px}
+.sc-anums small{font-size:10.5px;color:var(--mut)}
+.sc-lhead{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sc-item{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.sc-item:last-child{border-bottom:0}
+.sc-item:hover{background:var(--panel2)}
+.sc-iname{font-weight:600;font-size:14px}
+.sc-isnip{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.sc-iright{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.sc-iright small{font-size:11px;color:var(--mut)}
+.sc-wait{font-size:10.5px;font-weight:700;color:var(--red);border:1px solid var(--red);border-radius:999px;padding:1px 7px;margin-left:6px}
 </style>
 <style>
 .dialer{position:fixed;right:20px;bottom:20px;z-index:400;width:296px;background:#14172A;color:#F1E6C8;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.42);padding:16px 18px;font-size:14px}
@@ -1430,6 +1486,7 @@ function pagesFor(){
     out.push({k:'props',label:'Properties',icon:I.props});
   out.push({k:'calendar',label:'Calendar',icon:I.cal});
   out.push({k:'comms',label:'Communications',icon:I.comm});
+  if(me.role!=='marketing')out.push({k:'superchat',label:'Super Chat',icon:I.comm});
   if(me.role!=='agent')out.push({k:'reports',rep:'perf',label:'Reports',icon:I.rep});
   if(me.role!=='marketing')out.push({k:'commissions',label:'Commissions',icon:I.comm2});
   if(me.role!=='marketing')out.push({k:'followups',label:'Follow-Ups',icon:I.fu});
@@ -1549,7 +1606,7 @@ function go(k,arg){
   try{reportNav(k,arg);}catch(_e){}
   renderNav();closeAll();try{renderBell();}catch(_e){}
   const M=document.getElementById('main');
-  const crumb=k==='biz'?BIZ[arg]:{dash:'Dashboard',xsearch:'Cross-Search',leads:'My Leads',clients:'Contacts',props:'Properties',reports:'Reports',calendar:'Calendar',comms:'Communications',commissions:'Commissions',followups:'Follow-Ups',settings:'Settings',dupes:'Duplicates',autos:'Automations',devview:'Change View',client:'Contact Profile',prop:'Property'}[k]||'';
+  const crumb=k==='biz'?BIZ[arg]:{dash:'Dashboard',xsearch:'Cross-Search',leads:'My Leads',clients:'Contacts',props:'Properties',reports:'Reports',calendar:'Calendar',comms:'Communications',superchat:'Super Chat',commissions:'Commissions',followups:'Follow-Ups',settings:'Settings',dupes:'Duplicates',autos:'Automations',devview:'Change View',client:'Contact Profile',prop:'Property'}[k]||'';
   document.getElementById('crumb').textContent=crumb;
   if(k==='dash')M.innerHTML=vDash();
   if(k==='biz')M.innerHTML=vBiz(arg);
@@ -1562,6 +1619,7 @@ function go(k,arg){
   if(k==='leads')M.innerHTML=vMyLeads();
   if(k==='calendar')M.innerHTML=vCalendar();
   if(k==='comms')M.innerHTML=vComms();
+  if(k==='superchat')M.innerHTML=vSuperChat();
   if(k==='commissions')M.innerHTML=vCommissions();
   if(k==='followups')M.innerHTML=vFollowups();
   if(k==='settings')M.innerHTML=vSettings();
@@ -1569,6 +1627,7 @@ function go(k,arg){
   if(k==='autos')M.innerHTML=vAutomations();
   if(k==='devview')M.innerHTML=vDevView();
   M.scrollTop=_keepSc;document.getElementById('main').scrollTop=_keepSc;
+  try{scAfter()}catch(_e){}
 }
 /* ================= DASHBOARD ================= */
 function revByBiz(){
@@ -3196,7 +3255,7 @@ function vClient(id){
      '<div class="meta" style="margin-top:5px">'+tempBadge(c)+dncBadge(c)+(c.lang==='es'?'<span class="tag" style="border-color:#1f6f4a;color:#1f6f4a">Español</span> ':'')+ctypeBadges(c)+(c.pastClient?'<span class="tag gr">Past client — has bought from us</span> ':'')+(c.auditNeeded?'<span class="tag" style="border-color:var(--amber);color:var(--amber)">Needs audit — imported deal parked here</span> ':(isDormant(c)?'<span class="tag" style="border-color:var(--amber);color:var(--amber)">Dormant — not being worked</span> ':''))+(c.archived?'<span class="tag" style="border-color:var(--mut);color:var(--mut)">Archived in previous CRM</span> ':'')+'<span class="tag">'+esc(c.source)+'</span> '+bizs.map(b=>'<span class="tag" style="background:'+BIZCOLOR[b]+'18;border-color:'+BIZCOLOR[b]+'55;color:'+BIZCOLOR[b]+'">'+BIZ[b]+'</span>').join(' ')+
      (open.length?' <span class="tag gr">'+open.length+' active deal'+(open.length===1?'':'s')+'</span>':'')+'</div></div>'+
      '<button class="btn call small" onclick="browserCall(\''+c.id+'\')"><svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012 4.2 2 2 0 014 2h3a2 2 0 012 1.7 12.8 12.8 0 00.7 2.8 2 2 0 01-.5 2L8.1 9.9a16 16 0 006 6l1.4-1.1a2 2 0 012-.5 12.8 12.8 0 002.8.7 2 2 0 011.7 2z"/></svg>Call</button>'+
-     '<button class="btn ghost small" onclick="mSendText(\''+c.id+'\')">Text</button>'+
+     '<button class="btn ghost small" onclick="(function(){var e=document.getElementById(\'sc-in\');if(e){e.scrollIntoView({block:\'center\'});e.focus()}else mSendText(\''+c.id+'\')})()">Text</button>'+
      (c.email?'<button class="btn ghost small" onclick="mSendEmail(\''+c.id+'\')">Email</button>':'')+
      '<button class="btn ghost small" onclick="mAddAppt(\''+c.id+'\')">+ Appointment</button>'+
      '<button class="btn ghost small" onclick="mAddTask(\''+c.id+'\')">+ Task</button>'+
@@ -3276,7 +3335,7 @@ function vClient(id){
   const shown=tl.filter(a=>profTab==='all'||kindOf(a.text)===profTab);
   const TICO={touch:'M21 12a8 8 0 01-8 8H4l2-3a8 8 0 1115-5z',deal:'M4 8h16v11H4zM9 8V6a3 3 0 016 0v2',note:'M5 4h14v14l-4 3H5zM8 9h8M8 13h5'};
   const ttab=(k,l)=>'<button class="ttab'+(profTab===k?' on':'')+'" onclick="profTab=\''+k+'\';go(\'client\',\''+c.id+'\')">'+l+'</button>';
-  h+='<div><div class="card">'+
+  h+='<div>'+vScThread(c)+'<div class="card" style="margin-top:14px">'+
     '<div class="sect-head" style="margin-bottom:8px"><h2 style="font-size:19px">Activity</h2></div>'+
     (canNote?'<div style="display:flex;gap:8px;margin-bottom:12px;align-items:flex-start"><textarea id="note-in" rows="3" style="flex:1;resize:vertical;min-height:66px;line-height:1.6" placeholder="Add a note — calls, texts and stage moves log here automatically…"></textarea><button class="btn small" onclick="addNote(\''+c.id+'\')">Add</button></div>':'')+
     '<ul class="tl">'+(tl.length?tl.map(a=>{const k=kindOf(a.text);
@@ -6332,7 +6391,11 @@ async function pullAll(first){
     }
     if(first){
       /* if the cloud is empty, this device seeds it (first team login) */
-      if(!data.length){stampChanges();SYNC_COLS.forEach(col=>{(S[col]||[]).forEach(r=>{(_pushQ[col]=_pushQ[col]||{})[r.id]=new Date().toISOString()})});(_pushQ.meta={targets:new Date().toISOString()});await pushChanges();return}
+      /* An empty first pull used to mean "brand-new cloud, seed it from this device". The cloud has
+         held the team's data for months, so an empty answer now only ever means the read failed
+         (expired session, a seat that did not resolve). Seeding from here pushed this device's
+         built-in sample records over the live seats. Never push on an empty pull. */
+      if(!data.length){console.warn('[sync pull] empty first pull — not pushing local data');setSyncDot('err','Could not load team data — tap to re-sync');return}
       SYNC_COLS.forEach(col=>{const qd=_pushQ[col]||{};S[col]=(S[col]||[]).filter(r=>qd[r.id])});
     }
     const changed=applyRemote(data||[]);
@@ -6389,6 +6452,260 @@ if(CLOUD){
   const _card=document.querySelector('#login .login-card'); if(_card)_card.style.display='none';
   const _sp=document.getElementById('li-spin'); if(_sp)_sp.style.display='block';
   setSyncDot('a','Cloud connected — signing in…');
+}
+
+/* ================= SUPER CHAT =================
+   Text threads per lead, one named agent per line of business, an on/off switch per lead,
+   suggested replies, and a team view of every conversation.
+   Nothing here sends on its own: an agent that is ON only prepares suggestions until
+   business texting is cleared and auto-send is switched on by an owner. In the local
+   sandbox (no cloud seat) sample conversations live in memory only and are never saved
+   or synced. */
+const SC_AGENTS={
+  sofia:{name:'Sofia',role:'Setter',line:'Owner finance buyers',color:'#5F8A47',goal:'Office appointment'},
+  max:{name:'Max',role:'Setter',line:'Sellers and foreclosure lists',color:'#9A5B74',goal:'Seller call'},
+  leo:{name:'Leo',role:'Broadcaster',line:'Investor buyers',color:'#3F7089',goal:'Showing'},
+  nina:{name:'Nina',role:'Setter',line:'ASAP Lending borrowers',color:'#B08A36',goal:'Loan call'},
+  grace:{name:'Grace',role:'Coordinator',line:'Real Living clients',color:'#6B6FA8',goal:'Next file item'}
+};
+const SC_PIPE_AGENT={h2m_of:'sofia',h2m_of_sell:'max',h2m_acq:'max',h2m_dispo:'leo',asap:'nina',rl_buy:'grace',rl_list:'grace'};
+let SC_DEMO=null, scFilter='all', scDraft={};
+function scLocal(){return !(sb&&SEAT_ID)}
+function scDemo(){
+  if(!scLocal())return {};
+  if(SC_DEMO)return SC_DEMO;
+  const now=Date.now(), m=(mins)=>new Date(now-mins*6e4).toISOString();
+  const mk=(cid,agent,on,rows)=>({agent:agent,on:on,msgs:rows.map((r,i)=>({id:'scd'+cid+i,clientId:cid,ts:m(r[0]),kind:r[1]==='in'?'text_in':'text_out',body:r[2],bot:r[1]==='bot'?agent:null,agentId:r[1]==='me'?'u4':null,status:r[3]||null}))});
+  SC_DEMO={
+    c1:mk('c1','sofia',true,[
+      [190,'in','Hi, I saw the 3 bedroom on your site. Is it still available?'],
+      [188,'bot','Hi Maria, thanks for reaching out to Real Living. Yes, we have 3 bedroom homes available. What area are you hoping to be in?'],
+      [171,'in','Somewhere near Raytown or south KC'],
+      [169,'bot','Good to know. About how much do you have set aside for a down payment?'],
+      [60,'in','Around 10,000. I think I want to wait a bit though'],
+    ]),
+    c3:mk('c3','sofia',false,[
+      [2900,'me','Hi Angela, this is Marcus with Real Living. Confirming your office visit Thursday at 4:30.'],
+      [2880,'in','Yes see you then'],
+      [1300,'me','Great meeting you today. Let me know which homes you liked.','delivered'],
+    ]),
+    c2:mk('c2','leo',true,[
+      [4300,'bot','New deal: 3 bed 1 bath in KC MO 64130. Rehab about 45k, ARV 165k. Numbers and photos here: reallivingkc.com/deals'],
+      [4200,'in','Send me anything in 64130 or 64128. Only those zips'],
+      [4195,'bot','Got it. From now on you will only get deals in 64130 and 64128.'],
+    ]),
+    c8:mk('c8','nina',true,[
+      [500,'bot','Hi Luis, thank you for your application with ASAP Lending. We will have an ARV back to you within 48 hours. What day do you need to close?'],
+      [470,'in','End of the month if possible. I can send photos tonight'],
+    ]),
+    c5:mk('c5','grace',false,[
+      [800,'in','Do you still need our pre approval letter?'],
+    ])
+  };
+  return SC_DEMO;
+}
+function scState(c){
+  const d=scDemo()[c.id];
+  const open=S.deals.filter(x=>x.clientId===c.id&&!isFinal(x));
+  let agent=(c.sc&&c.sc.agent)||(d&&d.agent)||null;
+  if(!agent){for(const x of open){if(SC_PIPE_AGENT[x.pipe]){agent=SC_PIPE_AGENT[x.pipe];break}}}
+  const on=c.sc&&typeof c.sc.on==='boolean'?c.sc.on:!!(d&&d.on);
+  return {agent:agent,on:on&&!!agent};
+}
+function scMsgs(cid){
+  const real=S.touches.filter(t=>t.clientId===cid&&(t.kind==='text_in'||t.kind==='text_out')&&t.body);
+  const d=scDemo()[cid];
+  return real.concat(d?d.msgs:[]).sort((a,b)=>String(a.ts).localeCompare(String(b.ts)));
+}
+function scWhen(iso){
+  const t=new Date(iso), n=NOW(), same=t.toDateString()===n.toDateString();
+  const hm=t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+  return same?hm:t.toLocaleDateString('en-US',{month:'short',day:'numeric'})+', '+hm;
+}
+function scFailed(m){return m.kind==='text_out'&&(m.status==='failed'||m.status==='undelivered'||!!m.errorCode)}
+function scSender(m){
+  if(m.kind==='text_in')return '';
+  if(m.bot&&SC_AGENTS[m.bot])return SC_AGENTS[m.bot].name;
+  const u=m.agentId?U(m.agentId):null;
+  return u&&u.name&&u.name!=='—'?u.name.split(' ')[0]:'Team';
+}
+/* Suggested replies are written from the agent's playbook and the lead's last message.
+   They are starting points for a person to send or edit, never sent automatically. */
+function scSuggest(c,st,msgs){
+  const first=esc((c.name||'').split(' ')[0]||'there');
+  const lastIn=[...msgs].reverse().find(m=>m.kind==='text_in');
+  const t=lastIn?String(lastIn.body).toLowerCase():'';
+  const a=st.agent;
+  if(a==='sofia'){
+    if(/wait|later|not ready|few months|next year/.test(t))return [
+      'Of course. How long are you thinking you would like to wait?',
+      'Is there a particular reason for waiting, like a lease coming up? There are usually ways we can work around that.',
+      'No rush at all. If you find a home you like, we can also set the closing for a later date.'];
+    if(/down|payment|monthly|afford|price|how much/.test(t))return [
+      'Happy to go over numbers. About how much do you have set aside for a down payment?',
+      'What monthly payment would feel comfortable for you?',
+      'The best way to see real numbers is at our office. What day works for you this week?'];
+    if(/yes|ok|sure|sounds good|interested/.test(t))return [
+      'Great. What day works best for you to come by the office?',
+      'Perfect. Would mornings or afternoons be easier for you?',
+      'Our office is at 7017 Oak Street, Kansas City. Does Thursday or Friday work?'];
+    return [
+      'Hi '+first+', thanks for reaching out to Real Living. What kind of home are you looking for?',
+      'What area would you like to be in?',
+      'Would you like to come by the office and look at what we have available?'];
+  }
+  if(a==='max'){
+    if(/who|how did you|where did you get/.test(t))return [
+      'Fair question. I buy homes in the area and came across the property in public records. Is it yours?',
+      'I am a local buyer, not an agent looking to list it. Would you be open to a quick call?',
+      'No pressure at all. If selling is not something you want, just tell me and I will not text again.'];
+    if(/yes|maybe|depends|how much|offer/.test(t))return [
+      'Thanks. I would need to see the house before I could give you a fair number. When is a good time for a quick call?',
+      'I can make a fair offer once I know its condition. What time today or tomorrow works to talk?',
+      'Once title clears we can close with cash in about 48 hours. Can I call you this afternoon?'];
+    return [
+      'Hi '+first+', is this still your property? I am a local buyer and wanted to ask about it.',
+      'Would you consider selling if the offer was fair and the closing was quick?',
+      'When is a good time for a short call?'];
+  }
+  if(a==='leo')return [
+    'Want to walk it? I can set up a showing. What day works?',
+    'Are there areas or price ranges you want me to stick to?',
+    'I will keep sending new deals as they come in. Reply STOP if you want off the list.'];
+  if(a==='nina')return [
+    'Thanks, '+first+'. Photos help a lot. Send them here whenever you can.',
+    'What day do you need to close?',
+    'Is the property under contract yet, and what is the purchase price?'];
+  if(a==='grace')return [
+    'Thanks, '+first+'. Yes, please send it here and I will add it to your file.',
+    'Got it. I will let your agent know it is in.',
+    'Is there anything else you need from us before the next step?'];
+  return ['Thanks for your message. How can we help?','When is a good time to call you?','Would you like to come by the office?'];
+}
+function vScThread(c){
+  const st=scState(c), msgs=scMsgs(c.id), ag=st.agent?SC_AGENTS[st.agent]:null;
+  const canSend=me.role!=='marketing';
+  let h='<div class="card sc-card" id="sc-card">';
+  h+='<div class="sc-head"><div style="flex:1;min-width:0"><div class="sc-title">Text messages</div>'+
+    '<div class="sc-sub">'+(c.phone?esc(c.phone):'No phone number on file')+(c.smsOptOut?' · <b style="color:var(--red)">replied STOP</b>':'')+'</div></div>';
+  h+='<select class="sc-agent" onchange="scSetAgent(\''+c.id+'\',this.value)" title="Which agent works this lead"><option value="">No agent</option>'+
+    Object.keys(SC_AGENTS).map(k=>'<option value="'+k+'"'+(st.agent===k?' selected':'')+'>'+SC_AGENTS[k].name+' · '+SC_AGENTS[k].role+'</option>').join('')+'</select>';
+  h+='<button class="sc-sw'+(st.on?' on':'')+'" '+(ag?'':'disabled ')+'onclick="scToggle(\''+c.id+'\')" title="'+(ag?'Turn the agent on or off for this lead':'Pick an agent first')+'"><span class="sc-knob"></span><span class="sc-swl">'+(st.on?'Agent on':'Agent off')+'</span></button></div>';
+  if(ag)h+='<div class="sc-note">'+(st.on
+      ? '<b style="color:'+ag.color+'">'+ag.name+'</b> is on for this lead and prepares replies below. Nothing sends until a person taps Send.'
+      : '<b>'+ag.name+'</b> is off for this lead. Replies here are all yours.')+'</div>';
+  h+='<div class="sc-thread" id="sc-thread">';
+  if(!msgs.length)h+='<div class="sc-empty">No text messages with this contact yet.</div>';
+  let lastDay='';
+  msgs.forEach(m=>{
+    const day=new Date(m.ts).toDateString();
+    if(day!==lastDay){h+='<div class="sc-day">'+scWhen(m.ts)+'</div>';lastDay=day}
+    const out=m.kind==='text_out', who=scSender(m), bad=scFailed(m);
+    h+='<div class="sc-row '+(out?'out':'in')+'"><div class="sc-bub'+(bad?' bad':'')+'">'+esc(m.body)+'</div>'+
+      '<div class="sc-meta">'+(out?esc(who)+' · ':'')+new Date(m.ts).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+
+      (bad?' · <b style="color:var(--red)">Not delivered</b>':(out&&m.status==='delivered'?' · Delivered':''))+(m.via==='phone'?' · sent from phone':'')+'</div></div>';
+  });
+  h+='</div>';
+  if(canSend&&c.phone&&!c.smsOptOut){
+    const sug=scSuggest(c,st,msgs);
+    h+='<div class="sc-sugl">Suggested replies'+(ag&&st.on?' from '+ag.name:'')+'</div><div class="sc-sugs">'+
+      sug.map((s,i)=>'<button class="sc-sug" onclick="scUse(\''+c.id+'\','+i+')">'+esc(s)+'</button>').join('')+'</div>';
+    h+='<div class="sc-comp"><textarea id="sc-in" rows="1" placeholder="Text message" oninput="scDraft[\''+c.id+'\']=this.value;this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,120)+\'px\'">'+esc(scDraft[c.id]||'')+'</textarea>'+
+      '<button class="sc-send" onclick="scSend(\''+c.id+'\')" title="Send from the office line" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>'+
+      '<div class="sc-foot"><span class="sc-phone" onclick="scSend(\''+c.id+'\',\'phone\')">Send from my own phone instead</span></div>';
+  } else if(c.smsOptOut){
+    h+='<div class="sc-note" style="margin-top:10px">This contact replied STOP and cannot be texted. Call them instead.</div>';
+  }
+  return h+'</div>';
+}
+function scAfter(){const t=document.getElementById('sc-thread');if(t)t.scrollTop=t.scrollHeight;
+  const i=document.getElementById('sc-in');if(i&&i.value){i.style.height='auto';i.style.height=Math.min(i.scrollHeight,120)+'px'}}
+function scUse(cid,i){
+  const c=C(cid);if(!c)return;const sug=scSuggest(c,scState(c),scMsgs(cid));
+  const el=document.getElementById('sc-in');if(!el)return;
+  const div=document.createElement('textarea');div.innerHTML=sug[i]||'';
+  el.value=div.value;scDraft[cid]=el.value;el.focus();el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';
+}
+function scSetAgent(cid,k){
+  const c=C(cid);if(!c)return;
+  c.sc=Object.assign({},c.sc||{},{agent:k||null,on:k?!!(c.sc&&c.sc.on):false});
+  if(scLocal()&&scDemo()[cid]){scDemo()[cid].agent=k||null;if(!k)scDemo()[cid].on=false}
+  save();refresh();
+}
+function scToggle(cid){
+  const c=C(cid);if(!c)return;const st=scState(c);if(!st.agent)return;
+  c.sc=Object.assign({},c.sc||{},{agent:st.agent,on:!st.on});
+  if(scLocal()&&scDemo()[cid])scDemo()[cid].on=!st.on;
+  logAct(null,cid,'Super Chat: '+SC_AGENTS[st.agent].name+' turned '+(st.on?'off':'on')+' for this lead.');
+  save();refresh();toast(SC_AGENTS[st.agent].name+' is '+(st.on?'off':'on')+' for '+c.name);
+}
+async function scSend(cid,via){
+  const c=C(cid);if(!c)return;const el=document.getElementById('sc-in');
+  const body=(el?el.value:'').trim();
+  if(!body){toast('Type a message first');return}
+  if(c.smsOptOut){toast('This contact replied STOP');return}
+  const who=me.id==='admin'?realUid():me.id, ts=new Date().toISOString();
+  if(via==='phone'){
+    /* Stopgap while the office line waits on carrier approval: opens the phone's own
+       Messages app with the text filled in, and logs it on the lead. */
+    const num=String(c.phone||'').replace(/[^\d+]/g,'');
+    if(scLocal()){ (scDemo()[cid]=scDemo()[cid]||{agent:scState(c).agent,on:false,msgs:[]}).msgs.push({id:'scd'+Date.now(),clientId:cid,ts:ts,kind:'text_out',body:body,agentId:who,via:'phone'}); }
+    else{ S.touches.push({id:uid('t'),clientId:cid,agentId:who,ts:ts,kind:'text_out',body:body.slice(0,500),via:'phone'});
+      logAct(null,cid,'Outgoing text (sent from own phone) — "'+body.slice(0,160)+'"');save(); }
+    delete scDraft[cid];
+    try{window.open('sms:'+num+'?&body='+encodeURIComponent(body),'_self')}catch(e){}
+    refresh();toast('Opened your Messages app');return;
+  }
+  if(scLocal()){
+    (scDemo()[cid]=scDemo()[cid]||{agent:scState(c).agent,on:false,msgs:[]}).msgs.push({id:'scd'+Date.now(),clientId:cid,ts:ts,kind:'text_out',body:body,agentId:who,status:'delivered'});
+    delete scDraft[cid];refresh();toast('Sandbox: message added, nothing was sent');return;
+  }
+  const btn=document.querySelector('.sc-send');if(btn)btn.disabled=true;
+  try{
+    await twilioAction({action:'sms',to:c.phone,body:body,clientId:cid});
+    delete scDraft[cid];refresh();toast('Text sent to '+c.name);
+  }catch(e){ if(btn)btn.disabled=false; toast(String(e.message||e)); }
+}
+/* ---------- team view ---------- */
+function scConvos(){
+  const ids={};
+  S.touches.forEach(t=>{if((t.kind==='text_in'||t.kind==='text_out')&&t.body&&t.clientId)ids[t.clientId]=1});
+  Object.keys(scDemo()).forEach(id=>ids[id]=1);
+  S.clients.forEach(c=>{if(c.sc&&c.sc.on)ids[c.id]=1});
+  const mine=me.role==='agent';
+  return Object.keys(ids).map(id=>{
+    const c=C(id);if(!c)return null;
+    if(mine){const own=c.assignedTo===me.id||c.genBy===me.id||S.deals.some(d=>d.clientId===id&&d.agentId===me.id);if(!own)return null}
+    const msgs=scMsgs(id), last=msgs[msgs.length-1]||null, st=scState(c);
+    return {c:c,msgs:msgs,last:last,st:st,waiting:!!(last&&last.kind==='text_in')};
+  }).filter(Boolean).sort((a,b)=>String((b.last||{}).ts||'').localeCompare(String((a.last||{}).ts||'')));
+}
+function vSuperChat(){
+  const all=scConvos(), since=Date.now()-7*864e5;
+  let h='<div class="sect-head"><h1 style="font-size:24px">Super Chat</h1><span class="spacer"></span>'+
+    (scLocal()?'<span class="tag" style="border-color:var(--amber);color:var(--amber)">Sandbox · sample conversations, nothing is sent</span>':'')+'</div>';
+  h+='<div class="sc-agents">'+Object.keys(SC_AGENTS).map(k=>{
+    const a=SC_AGENTS[k], cv=all.filter(x=>x.st.agent===k);
+    const on=cv.filter(x=>x.st.on).length, wait=cv.filter(x=>x.waiting).length;
+    let sent=0,rep=0;cv.forEach(x=>x.msgs.forEach(m=>{if(new Date(m.ts).getTime()<since)return;if(m.kind==='text_in')rep++;else if(m.bot===k)sent++}));
+    return '<div class="sc-acard'+(scFilter===k?' on':'')+'" onclick="scFilter=scFilter===\''+k+'\'?\'all\':\''+k+'\';go(\'superchat\')">'+
+      '<div class="sc-ahead"><span class="sc-dot" style="background:'+a.color+'"></span><b>'+a.name+'</b><span class="sc-role">'+a.role+'</span></div>'+
+      '<div class="sc-aline">'+esc(a.line)+'</div>'+
+      '<div class="sc-anums"><div><b>'+cv.length+'</b><small>Conversations</small></div><div><b>'+on+'</b><small>Agent on</small></div><div><b'+(wait?' style="color:var(--red)"':'')+'>'+wait+'</b><small>Waiting on us</small></div><div><b>'+rep+'</b><small>Replies, 7 days</small></div></div></div>';
+  }).join('')+'</div>';
+  const list=all.filter(x=>scFilter==='all'||x.st.agent===scFilter);
+  h+='<div class="card" style="margin-top:16px;padding:0"><div class="sc-lhead"><b>'+(scFilter==='all'?'All conversations':SC_AGENTS[scFilter].name+'’s conversations')+'</b><span class="cnt">'+list.length+'</span><span class="spacer" style="flex:1"></span>'+
+    (scFilter!=='all'?'<button class="btn ghost small" onclick="scFilter=\'all\';go(\'superchat\')">Show all</button>':'')+'</div>';
+  if(!list.length)h+='<div class="empty" style="padding:26px">No text conversations yet.</div>';
+  list.forEach(x=>{
+    const a=x.st.agent?SC_AGENTS[x.st.agent]:null, l=x.last;
+    h+='<div class="sc-item" onclick="go(\'client\',\''+x.c.id+'\')"><div class="avatar" style="width:38px;height:38px;font-size:13px;flex:none">'+esc(x.c.name.split(' ').filter(Boolean).map(w=>w[0]).slice(0,2).join('').toUpperCase())+'</div>'+
+      '<div style="flex:1;min-width:0"><div class="sc-iname">'+esc(x.c.name)+(x.waiting?' <span class="sc-wait">Waiting on us</span>':'')+'</div>'+
+      '<div class="sc-isnip">'+(l?(l.kind==='text_out'?esc(scSender(l))+': ':'')+esc(String(l.body).slice(0,110)):'No messages yet')+'</div></div>'+
+      '<div class="sc-iright">'+(a?'<span class="tag" style="border-color:'+a.color+';color:'+a.color+'">'+a.name+(x.st.on?' · on':' · off')+'</span>':'<span class="tag">No agent</span>')+
+      '<small>'+(l?scWhen(l.ts):'')+'</small></div></div>';
+  });
+  return h+'</div>';
 }
 
 load();
