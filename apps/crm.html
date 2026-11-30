@@ -6677,8 +6677,20 @@ function scConvos(){
     const c=C(id);if(!c)return null;
     if(mine){const own=c.assignedTo===me.id||c.genBy===me.id||S.deals.some(d=>d.clientId===id&&d.agentId===me.id);if(!own)return null}
     const msgs=scMsgs(id), last=msgs[msgs.length-1]||null, st=scState(c);
-    return {c:c,msgs:msgs,last:last,st:st,waiting:!!(last&&last.kind==='text_in')};
+    return {c:c,msgs:msgs,last:last,st:st,waiting:!!(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt)))};
   }).filter(Boolean).sort((a,b)=>String((b.last||{}).ts||'').localeCompare(String((a.last||{}).ts||'')));
+}
+/* A thread stops counting as "waiting on us" once someone marks it handled; a newer
+   incoming text puts it back. */
+function scHandled(cid,quiet){
+  const c=C(cid);if(!c)return;
+  c.sc=Object.assign({},c.sc||{},{handledAt:new Date().toISOString()});
+  if(!quiet){save();refresh();toast('Marked handled')}
+}
+function scClearAll(){
+  const w=scConvos().filter(x=>x.waiting);if(!w.length)return;
+  if(!confirm('Mark '+w.length+' waiting conversation'+(w.length===1?'':'s')+' as handled?'))return;
+  w.forEach(x=>scHandled(x.c.id,true));save();refresh();toast(w.length+' marked handled');
 }
 function vSuperChat(){
   const all=scConvos(), since=Date.now()-7*864e5;
@@ -6695,7 +6707,7 @@ function vSuperChat(){
   }).join('')+'</div>';
   const list=all.filter(x=>scFilter==='all'||x.st.agent===scFilter);
   h+='<div class="card" style="margin-top:16px;padding:0"><div class="sc-lhead"><b>'+(scFilter==='all'?'All conversations':SC_AGENTS[scFilter].name+'’s conversations')+'</b><span class="cnt">'+list.length+'</span><span class="spacer" style="flex:1"></span>'+
-    (scFilter!=='all'?'<button class="btn ghost small" onclick="scFilter=\'all\';go(\'superchat\')">Show all</button>':'')+'</div>';
+    (list.some(x=>x.waiting)&&me.role!=='agent'?'<button class="btn ghost small" onclick="scClearAll()">Clear all waiting</button>':'')+(scFilter!=='all'?'<button class="btn ghost small" onclick="scFilter=\'all\';go(\'superchat\')">Show all</button>':'')+'</div>';
   if(!list.length)h+='<div class="empty" style="padding:26px">No text conversations yet.</div>';
   list.forEach(x=>{
     const a=x.st.agent?SC_AGENTS[x.st.agent]:null, l=x.last;
@@ -6703,7 +6715,7 @@ function vSuperChat(){
       '<div style="flex:1;min-width:0"><div class="sc-iname">'+esc(x.c.name)+(x.waiting?' <span class="sc-wait">Waiting on us</span>':'')+'</div>'+
       '<div class="sc-isnip">'+(l?(l.kind==='text_out'?esc(scSender(l))+': ':'')+esc(String(l.body).slice(0,110)):'No messages yet')+'</div></div>'+
       '<div class="sc-iright">'+(a?'<span class="tag" style="border-color:'+a.color+';color:'+a.color+'">'+a.name+(x.st.on?' · on':' · off')+'</span>':'<span class="tag">No agent</span>')+
-      '<small>'+(l?scWhen(l.ts):'')+'</small></div></div>';
+      '<small>'+(l?scWhen(l.ts):'')+'</small>'+(x.waiting?'<span class="sc-phone" style="font-size:11px" onclick="event.stopPropagation();scHandled(\''+x.c.id+'\')">Mark handled</span>':'')+'</div></div>';
   });
   return h+'</div>';
 }
