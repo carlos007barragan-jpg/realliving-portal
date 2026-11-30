@@ -481,6 +481,23 @@ tr:hover .rowacts{display:inline-flex}
 .ctchip.on{background:var(--gold2);border-color:var(--gold2);color:#1b1b1b;font-weight:600}
 select.tfilter{padding:7px 9px}
 
+.sc-plan{padding:10px 14px;border-top:1px solid var(--line);background:var(--panel2)}
+.sc-planh{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--mut);text-transform:uppercase;margin-bottom:6px}
+.sc-facts{display:flex;flex-wrap:wrap;gap:6px}
+.sc-fact{font-size:12px;border:1px dashed var(--line2);border-radius:9px;padding:4px 9px;color:var(--mut);background:var(--panel)}
+.sc-fact b{display:block;font-size:10px;letter-spacing:.03em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.sc-fact.got{border-style:solid;border-color:#34C759;color:inherit}
+.sc-flag{font-size:12.5px;margin-top:8px;line-height:1.5}
+.sc-flag.red{color:var(--red);font-weight:600}
+.sc-flag.amber{color:var(--amber);font-weight:600}
+.sc-flag.green{color:#1E7B3C;font-weight:600}
+.sc-pb{display:grid;grid-template-columns:1fr 1fr;gap:22px;font-size:13.5px;line-height:1.55}
+@media(max-width:900px){.sc-pb{grid-template-columns:1fr}}
+.sc-pb small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);margin:10px 0 4px}
+.sc-pb small:first-child{margin-top:0}
+.sc-pb p{margin:0}
+.sc-pb ol,.sc-pb ul{margin:0;padding-left:18px}
+.sc-pb li{margin-bottom:4px}
 /* ---- Super Chat ---- */
 .sc-card{padding:0;overflow:hidden}
 .sc-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
@@ -6542,58 +6559,197 @@ function scSender(m){
   const u=m.agentId?U(m.agentId):null;
   return u&&u.name&&u.name!=='—'?u.name.split(' ')[0]:'Team';
 }
-/* Suggested replies are written from the agent's playbook and the lead's last message.
-   They are starting points for a person to send or edit, never sent automatically. */
+/* ---------- agent playbooks ----------
+   Each agent has a goal, an ordered list of things to learn (one question per message),
+   rules it never breaks, a handoff point, and a follow-up schedule in days. The thread
+   reads the conversation against the playbook to work out what is known, what to ask
+   next, when a follow-up is due and when it is time to hand off to a person. */
+const SC_PLAYBOOKS={
+  sofia:{
+    goal:'Book the office visit, then follow up until the buyer says yes or no.',
+    facts:[
+      {k:'looking',label:'Looking for',ask:'What kind of home are you looking for? How many bedrooms and baths?',qk:/kind of home|bedroom|looking for/i},
+      {k:'area',label:'Area',ask:'What area would you like to be in?',qk:/what area|which area|area (are|would)|hoping to be in/i},
+      {k:'down',label:'Down payment',ask:'About how much do you have set aside for a down payment?',qk:/down payment/i},
+      {k:'monthly',label:'Comfortable monthly',ask:'What monthly payment would feel comfortable for you?',qk:/monthly payment|per month|a month/i},
+      {k:'timeline',label:'Move-in timing',ask:'When are you hoping to move?',qk:/hoping to move|when .* move|move in/i},
+      {k:'appt',label:'Office visit',ask:'What day works for you to come by the office? We are at 7017 Oak Street, Kansas City.',qk:/what day|come by|office|mornings or afternoons/i,goal:true}
+    ],
+    rules:['One question per message.','Down payment is the hard filter. Monthly payment is flexible.','Only offer homes in the area they asked for.','Flexibility on the down payment exists, but it is Carlos and Laylani’s call. Sofia says the team is flexible and flags it.','Never explains how the deal is structured. That is the agent’s job.','Stops the moment they say STOP or not interested.'],
+    handoff:'When the buyer agrees to a day, Sofia creates a task for the team to confirm the office visit.',
+    handoffTitle:'Confirm office visit',
+    cadence:[1,3,7,14,21,28],cadenceNote:'After the office visit: next day, then weekly new homes until they buy or say no.'
+  },
+  max:{
+    goal:'Get an interested owner to agree to a call time.',
+    facts:[
+      {k:'owner',label:'Owns the property',ask:'Is this still your property? I am a local buyer and wanted to ask about it.',qk:/your property|is this still/i},
+      {k:'open',label:'Open to selling',ask:'Would you consider selling if the offer was fair and the closing was quick?',qk:/consider selling|open to selling|looking to sell/i},
+      {k:'call',label:'Call time',ask:'When is a good time for a short call?',qk:/good time|quick call|short call|call you|time to talk/i,goal:true}
+    ],
+    rules:['Texts under the name of the person who will make the call.','Says he is a buyer, not an agent looking to list.','No price by text. A fair offer comes after seeing the house.','On timing he says only: once title clears, we can close with cash in about 48 hours.','If asked whether this is automated, he does not deny it.','A no or a STOP ends it. No second ask.'],
+    handoff:'When the owner agrees to talk, Max creates a seller-call task for Carlos, Laylani or Paul with a summary.',
+    handoffTitle:'Seller call',
+    cadence:[2,5,10],cadenceNote:'Three follow-ups at most, then he stops.'
+  },
+  leo:{
+    goal:'Get every new deal in front of every investor, and turn replies into showings.',
+    facts:[
+      {k:'areas',label:'Areas they buy in',ask:'Are there areas or zip codes you want me to stick to?',qk:/areas|zip/i},
+      {k:'range',label:'Price or type',ask:'Any price range or property type you prefer?',qk:/price range|property type/i},
+      {k:'showing',label:'Wants a showing',ask:'Want to walk it? What day works for a showing?',qk:/walk it|showing|see it/i,goal:true}
+    ],
+    rules:['Every wholesale deal goes to every investor.','Only when an investor names an area does Leo narrow what that person gets.','Each deal goes out with the numbers and a link.','Never shares what we paid for a property.','STOP takes them off the list.'],
+    handoff:'When an investor asks to see a property, Leo creates a showing task for the team.',
+    handoffTitle:'Book investor showing',
+    cadence:[],cadenceNote:'No chasing. He sends each new deal as it comes in.'
+  },
+  nina:{
+    goal:'Carry a loan from application to closing, then stay in touch after it funds.',
+    facts:[
+      {k:'close',label:'Needs to close by',ask:'What day do you need to close?',qk:/need to close|close by|closing date/i},
+      {k:'contract',label:'Under contract',ask:'Is the property under contract yet, and what is the purchase price?',qk:/under contract|purchase price/i},
+      {k:'photos',label:'Photos',ask:'Can you send photos of the property here?',qk:/photos/i},
+      {k:'call',label:'Call to review terms',ask:'When is a good time for a call to go over your terms?',qk:/good time|call to go over/i,goal:true}
+    ],
+    rules:['Sends the thank-you and promises the ARV within 48 hours.','Never sends a file to a lender herself. She emails Carlos, Laylani and Paul and waits for the pick.','Never quotes terms until Carlos and Laylani approve the term sheet.','The lender allows 65% of the after-repair value. Anything above that is the borrower’s cash.','Runs on email until ASAP Lending has its own text line.'],
+    handoff:'When the ARV and terms are back, Nina drafts the term sheet and sends it to Carlos and Laylani to approve.',
+    handoffTitle:'Review terms with borrower',
+    cadence:[1,2,4],cadenceNote:'After funding: a check-in every 30 days on the flip, the listing and the next deal.'
+  },
+  grace:{
+    goal:'Get the next item each open file needs, and file it.',
+    facts:[
+      {k:'item',label:'Item received',ask:'Could you send that over here when you have a moment? I will add it to your file.',qk:/send (that|it)|add it to your file/i,goal:true}
+    ],
+    rules:['One item at a time.','Everything a client sends is saved to their file in the CRM.','Anything that needs a licensed answer goes to the agent.'],
+    handoff:'When the item arrives, Grace files it and tells the agent.',
+    handoffTitle:'File item received',
+    cadence:[2,5],cadenceNote:'Two reminders, then the agent takes over.'
+  }
+};
+const SC_NO=/\b(stop|not interested|no thanks|no thank you|remove me|leave me alone|wrong number|do not text|don’t text|dont text)\b/i;
+const SC_YES=/\b(yes|yeah|yep|sure|ok|okay|sounds good|that works|works for me|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|morning|afternoon|evening|\d{1,2}\s?(am|pm)|\d{1,2}:\d{2})\b/i;
+/* Reads the thread against the agent's playbook. */
+function scPlan(c,st,msgs){
+  const pb=st.agent?SC_PLAYBOOKS[st.agent]:null;
+  const out={pb:pb,facts:[],next:null,closed:false,handoff:null,follow:null};
+  if(!pb)return out;
+  const vals={};
+  let lastQ=null;
+  msgs.forEach(m=>{
+    if(m.kind==='text_out'){ /* the question that ends the message is the one being asked */
+      lastQ=null; let at=-1; for(const f of pb.facts){ const mm=String(m.body).match(f.qk); if(mm&&mm.index>at){at=mm.index;lastQ=f} } }
+    else{
+      const b=String(m.body||'').trim();
+      if(SC_NO.test(b)){out.closed=true;return}
+      if(lastQ&&b){
+        if(lastQ.goal){ if(SC_YES.test(b))vals[lastQ.k]=b }
+        else vals[lastQ.k]=b;
+        lastQ=null;
+      }
+      if(st.agent==='leo'&&/\b\d{5}\b/.test(b)&&/only|just|stick|anything in|send me/i.test(b))vals.areas=b;
+      if(st.agent==='sofia'&&!vals.down){const mm=b.match(/\$?\s?(\d{1,3}(?:,\d{3})+|\d{4,6}|\d{1,3}\s?k)\b/i);if(mm&&/down|saved|set aside/i.test(b))vals.down=mm[0].trim()}
+    }
+  });
+  if(st.agent==='sofia'&&c.ofb){const o=c.ofb;
+    if(o.down&&!vals.down)vals.down=money(+o.down); if(o.monthly&&!vals.monthly)vals.monthly=money(+o.monthly);
+    if(o.areas&&!vals.area)vals.area=o.areas; if((o.beds||o.baths)&&!vals.looking)vals.looking=[o.beds,o.baths].filter(Boolean).join(' / ');
+    if(o.timeline&&!vals.timeline)vals.timeline=o.timeline;}
+  out.facts=pb.facts.map(f=>({k:f.k,label:f.label,val:vals[f.k]||'',goal:!!f.goal,ask:f.ask}));
+  out.next=out.facts.find(f=>!f.val)||null;
+  const goal=out.facts.find(f=>f.goal);
+  /* no handoff flag when it was already handed off, or a visit is already on the calendar */
+  const booked=S.appts.some(x=>x.clientId===c.id&&!x.done&&new Date(x.dt)>=NOW());
+  if(goal&&goal.val&&!(c.sc&&c.sc.handoffAt)&&!booked)out.handoff={title:pb.handoffTitle,said:goal.val};
+  /* follow-up: our side spoke last and enough days have gone by */
+  const last=msgs[msgs.length-1];
+  if(!out.closed&&last&&last.kind==='text_out'&&pb.cadence.length){
+    let n=0;for(let i=msgs.length-1;i>=0&&msgs[i].kind==='text_out';i--)n++;
+    const idx=n-1, days=(NOW()-new Date(last.ts))/864e5;
+    if(idx<pb.cadence.length){
+      const gap=idx===0?pb.cadence[0]:pb.cadence[idx]-pb.cadence[idx-1];
+      out.follow={n:idx+1,total:pb.cadence.length,due:days>=gap,inDays:Math.max(0,Math.ceil(gap-days))};
+    } else out.follow={done:true};
+  }
+  return out;
+}
+/* Suggested replies: an objection gets the playbook's answer; otherwise the next question
+   in the playbook, the one after it, and the ask that reaches the agent's goal. They are
+   starting points for a person to send or edit, never sent automatically. */
 function scSuggest(c,st,msgs){
-  const first=esc((c.name||'').split(' ')[0]||'there');
+  const first=(c.name||'').split(' ')[0]||'there';
   const lastIn=[...msgs].reverse().find(m=>m.kind==='text_in');
   const t=lastIn?String(lastIn.body).toLowerCase():'';
-  const a=st.agent;
-  if(a==='sofia'){
-    if(/wait|later|not ready|few months|next year/.test(t))return [
+  const a=st.agent, plan=scPlan(c,st,msgs), pb=plan.pb;
+  if(!pb)return ['Thanks for your message. How can we help?','When is a good time to call you?','Would you like to come by the office?'];
+  if(plan.closed)return ['Understood. I will not text you again. Take care.','No problem at all. If anything changes, you can reach us at (913) 513-2656.','Thanks for letting me know.'];
+  const lastIsIn=msgs.length&&msgs[msgs.length-1].kind==='text_in';
+  if(lastIsIn){
+    if(a==='sofia'&&/wait|later|not ready|few months|next year/.test(t))return [
       'Of course. How long are you thinking you would like to wait?',
       'Is there a particular reason for waiting, like a lease coming up? There are usually ways we can work around that.',
       'No rush at all. If you find a home you like, we can also set the closing for a later date.'];
-    if(/down|payment|monthly|afford|price|how much/.test(t))return [
-      'Happy to go over numbers. About how much do you have set aside for a down payment?',
-      'What monthly payment would feel comfortable for you?',
-      'The best way to see real numbers is at our office. What day works for you this week?'];
-    if(/yes|ok|sure|sounds good|interested/.test(t))return [
-      'Great. What day works best for you to come by the office?',
-      'Perfect. Would mornings or afternoons be easier for you?',
-      'Our office is at 7017 Oak Street, Kansas City. Does Thursday or Friday work?'];
-    return [
-      'Hi '+first+', thanks for reaching out to Real Living. What kind of home are you looking for?',
-      'What area would you like to be in?',
-      'Would you like to come by the office and look at what we have available?'];
-  }
-  if(a==='max'){
-    if(/who|how did you|where did you get/.test(t))return [
+    if(a==='sofia'&&/can.?t afford|too much|don.?t have (that|enough)|short on/.test(t))return [
+      'I understand. Our team is flexible and we would love to find a way to make it work for you.',
+      'That is not my call to make, but the team does work with buyers on this. Can I have someone go over options with you?',
+      'What amount would feel doable for you right now?'];
+    if(a==='max'&&/who|how did you|where did you get/.test(t))return [
       'Fair question. I buy homes in the area and came across the property in public records. Is it yours?',
       'I am a local buyer, not an agent looking to list it. Would you be open to a quick call?',
       'No pressure at all. If selling is not something you want, just tell me and I will not text again.'];
-    if(/yes|maybe|depends|how much|offer/.test(t))return [
-      'Thanks. I would need to see the house before I could give you a fair number. When is a good time for a quick call?',
-      'I can make a fair offer once I know its condition. What time today or tomorrow works to talk?',
+    if(a==='max'&&/how much|offer|price|what.?s it worth/.test(t))return [
+      'I would love to give you a fair number, I just need to see the house first. When is a good time for a quick call?',
+      'It depends on the condition. Once I have seen it I can make a fair offer that works for both of us.',
       'Once title clears we can close with cash in about 48 hours. Can I call you this afternoon?'];
-    return [
-      'Hi '+first+', is this still your property? I am a local buyer and wanted to ask about it.',
-      'Would you consider selling if the offer was fair and the closing was quick?',
-      'When is a good time for a short call?'];
+    if(/who is this|who.?s this|quien/.test(t))return [
+      'Hi '+first+', this is the team at Real Living. We tried to reach you about your inquiry.',
+      'This is Real Living in Kansas City. You reached out to us about a home. Is now a good time?',
+      'Sorry for the confusion. This is Real Living. Would a quick call be easier?'];
   }
-  if(a==='leo')return [
-    'Want to walk it? I can set up a showing. What day works?',
-    'Are there areas or price ranges you want me to stick to?',
-    'I will keep sending new deals as they come in. Reply STOP if you want off the list.'];
-  if(a==='nina')return [
-    'Thanks, '+first+'. Photos help a lot. Send them here whenever you can.',
-    'What day do you need to close?',
-    'Is the property under contract yet, and what is the purchase price?'];
-  if(a==='grace')return [
-    'Thanks, '+first+'. Yes, please send it here and I will add it to your file.',
-    'Got it. I will let your agent know it is in.',
-    'Is there anything else you need from us before the next step?'];
-  return ['Thanks for your message. How can we help?','When is a good time to call you?','Would you like to come by the office?'];
+  const missing=plan.facts.filter(f=>!f.val), goal=plan.facts.find(f=>f.goal);
+  const out=[];
+  if(!msgs.length&&a==='sofia')out.push('Hi '+first+', thanks for reaching out to Real Living. '+pb.facts[0].ask);
+  if(!msgs.length&&a==='nina')out.push('Hi '+first+', thank you for your application with ASAP Lending. We will have an ARV back to you within 48 hours. '+pb.facts[0].ask);
+  missing.forEach(f=>{if(out.length<2&&!f.goal)out.push(f.ask)});
+  if(goal&&!goal.val)out.push(goal.ask);
+  if(plan.follow&&plan.follow.due&&a==='sofia')out.unshift('Hi '+first+', just checking in. Did you get a chance to look at the homes on our site?');
+  if(plan.follow&&plan.follow.due&&a==='max')out.unshift('Hi '+first+', following up on my last message. Still happy to talk whenever works for you.');
+  if(goal&&goal.val)out.push('Perfect, I will have the team confirm that with you shortly.');
+  ['Is there anything else I can answer for you?','Would a quick call be easier?','Thanks, '+first+'. I will be in touch.'].forEach(x=>{if(out.length<3)out.push(x)});
+  return out.slice(0,3);
+}
+function scHandoff(cid){
+  const c=C(cid);if(!c)return;const st=scState(c), plan=scPlan(c,st,scMsgs(cid));
+  if(!plan.handoff)return;
+  const open=S.deals.filter(d=>d.clientId===cid&&!isFinal(d));
+  const who=c.assignedTo||(open.find(d=>d.agentId)||{}).agentId||c.genBy||(me.id==='admin'?realUid():me.id);
+  const now=new Date().toISOString();
+  S.tasks.push({id:uid('t'),clientId:cid,agentId:who,by:me.id==='admin'?realUid():me.id,done:false,createdAt:now,due:now.slice(0,10),
+    title:'Super Chat handoff from '+SC_AGENTS[st.agent].name+' — '+plan.handoff.title+' with '+c.name+': “'+String(plan.handoff.said).slice(0,90)+'”'});
+  c.sc=Object.assign({},c.sc||{},{handoffAt:now});
+  logAct(null,cid,'Super Chat: '+SC_AGENTS[st.agent].name+' handed off — '+plan.handoff.title+'. They said: “'+String(plan.handoff.said).slice(0,120)+'”');
+  save();refresh();toast('Task created for '+U(who).name);
+}
+function vScPlan(c,st,msgs){
+  const plan=scPlan(c,st,msgs), ag=st.agent?SC_AGENTS[st.agent]:null;
+  if(!plan.pb||!ag)return '';
+  let h='<div class="sc-plan"><div class="sc-planh">What '+ag.name+' knows</div><div class="sc-facts">'+
+    plan.facts.map(f=>'<span class="sc-fact'+(f.val?' got':'')+'"><b>'+esc(f.label)+'</b>'+(f.val?esc(String(f.val).slice(0,60)):'not yet')+'</span>').join('')+'</div>';
+  if(plan.closed)h+='<div class="sc-flag red">They asked us to stop. No more texts to this contact.</div>';
+  else if(plan.handoff)h+='<div class="sc-flag green">Ready to hand off: '+esc(plan.handoff.title)+'. They said “'+esc(String(plan.handoff.said).slice(0,80))+'” <button class="btn small" style="margin-left:8px" onclick="scHandoff(\''+c.id+'\')">Create task for the team</button></div>';
+  else if(plan.follow&&plan.follow.done)h+='<div class="sc-flag">Follow-ups finished with no reply. '+esc(plan.pb.cadenceNote)+'</div>';
+  else if(plan.follow&&plan.follow.due)h+='<div class="sc-flag amber">Follow-up '+plan.follow.n+' of '+plan.follow.total+' is due.</div>';
+  else if(plan.follow)h+='<div class="sc-flag">Next follow-up ('+plan.follow.n+' of '+plan.follow.total+') in '+plan.follow.inDays+' day'+(plan.follow.inDays===1?'':'s')+'.</div>';
+  else if(plan.next)h+='<div class="sc-flag">Next question: '+esc(plan.next.label.toLowerCase())+'.</div>';
+  return h+'</div>';
+}
+function vScPlaybook(k){
+  const a=SC_AGENTS[k], pb=SC_PLAYBOOKS[k];if(!pb)return '';
+  return '<div class="card" style="margin-top:16px"><div class="sect-head" style="margin-bottom:10px"><h2 style="font-size:18px">'+a.name+'’s playbook</h2><span class="cnt">'+a.role+' · '+esc(a.line)+'</span></div>'+
+    '<div class="sc-pb"><div><small>Goal</small><p>'+esc(pb.goal)+'</p><small>What '+a.name+' asks, in order</small><ol>'+pb.facts.map(f=>'<li><b>'+esc(f.label)+'.</b> “'+esc(f.ask)+'”</li>').join('')+'</ol></div>'+
+    '<div><small>Rules</small><ul>'+pb.rules.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul><small>Handoff</small><p>'+esc(pb.handoff)+'</p>'+
+    '<small>Follow-up schedule</small><p>'+(pb.cadence.length?'Day '+pb.cadence.join(', ')+' after our last message. ':'')+esc(pb.cadenceNote)+'</p></div></div></div>';
 }
 function vScThread(c){
   const st=scState(c), msgs=scMsgs(c.id), ag=st.agent?SC_AGENTS[st.agent]:null;
@@ -6621,6 +6777,7 @@ function vScThread(c){
       (bad?' · <b style="color:var(--red)">Not delivered</b>':(out&&m.status==='delivered'?' · Delivered':''))+(m.via==='phone'?' · sent from phone':'')+'</div></div>';
   });
   h+='</div>';
+  h+=vScPlan(c,st,msgs);
   if(canSend&&c.phone&&!c.smsOptOut){
     const sug=scSuggest(c,st,msgs);
     h+='<div class="sc-sugl">Suggested replies'+(ag&&st.on?' from '+ag.name:'')+'</div><div class="sc-sugs">'+
@@ -6638,8 +6795,7 @@ function scAfter(){const t=document.getElementById('sc-thread');if(t)t.scrollTop
 function scUse(cid,i){
   const c=C(cid);if(!c)return;const sug=scSuggest(c,scState(c),scMsgs(cid));
   const el=document.getElementById('sc-in');if(!el)return;
-  const div=document.createElement('textarea');div.innerHTML=sug[i]||'';
-  el.value=div.value;scDraft[cid]=el.value;el.focus();el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';
+  el.value=sug[i]||'';scDraft[cid]=el.value;el.focus();el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';
 }
 function scSetAgent(cid,k){
   const c=C(cid);if(!c)return;
@@ -6731,6 +6887,7 @@ function vSuperChat(){
       '<div class="sc-aline">'+esc(a.line)+'</div>'+
       '<div class="sc-anums"><div><b>'+cv.length+'</b><small>Conversations</small></div><div><b>'+on+'</b><small>Agent on</small></div><div><b'+(wait?' style="color:var(--red)"':'')+'>'+wait+'</b><small>Waiting on us</small></div><div><b>'+rep+'</b><small>Replies, 7 days</small></div></div></div>';
   }).join('')+'</div>';
+  if(scFilter!=='all')h+=vScPlaybook(scFilter);
   const list=all.filter(x=>scFilter==='all'||x.st.agent===scFilter);
   h+='<div class="card" style="margin-top:16px;padding:0"><div class="sc-lhead"><b>'+(scFilter==='all'?'All conversations':SC_AGENTS[scFilter].name+'’s conversations')+'</b><span class="cnt">'+list.length+'</span><span class="spacer" style="flex:1"></span>'+
     (list.some(x=>x.waiting)&&me.role!=='agent'?'<button class="btn ghost small" onclick="scClearAll()">Clear all waiting</button>':'')+(list.length&&scCanAdmin()?'<button class="btn ghost small" onclick="scClearList()">Clear list</button>':'')+(scFilter!=='all'?'<button class="btn ghost small" onclick="scFilter=\'all\';go(\'superchat\')">Show all</button>':'')+'</div>';
@@ -6738,7 +6895,7 @@ function vSuperChat(){
   list.forEach(x=>{
     const a=x.st.agent?SC_AGENTS[x.st.agent]:null, l=x.last;
     h+='<div class="sc-item" onclick="go(\'client\',\''+x.c.id+'\')"><div class="avatar" style="width:38px;height:38px;font-size:13px;flex:none">'+esc(x.c.name.split(' ').filter(Boolean).map(w=>w[0]).slice(0,2).join('').toUpperCase())+'</div>'+
-      '<div style="flex:1;min-width:0"><div class="sc-iname">'+esc(x.c.name)+(x.waiting?' <span class="sc-wait">Waiting on us</span>':'')+'</div>'+
+      '<div style="flex:1;min-width:0"><div class="sc-iname">'+esc(x.c.name)+(x.waiting?' <span class="sc-wait">Waiting on us</span>':'')+(function(){var pl=scPlan(x.c,x.st,x.msgs);return pl.handoff?' <span class="sc-wait" style="color:#1E7B3C;border-color:#34C759">Ready to hand off</span>':(pl.follow&&pl.follow.due?' <span class="sc-wait" style="color:var(--amber);border-color:var(--amber)">Follow-up due</span>':'')})()+'</div>'+
       '<div class="sc-isnip">'+(l?(l.kind==='text_out'?esc(scSender(l))+': ':'')+esc(String(l.body).slice(0,110)):'No messages yet')+'</div></div>'+
       '<div class="sc-iright">'+(a?'<span class="tag" style="border-color:'+a.color+';color:'+a.color+'">'+a.name+(x.st.on?' · on':' · off')+'</span>':'<span class="tag">No agent</span>')+
       '<small>'+(l?scWhen(l.ts):'')+'</small>'+(x.waiting?'<span class="sc-phone" style="font-size:11px" onclick="event.stopPropagation();scHandled(\''+x.c.id+'\')">Mark handled</span>':'')+'</div></div>';
