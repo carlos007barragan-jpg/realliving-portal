@@ -6656,6 +6656,9 @@ function scPlan(c,st,msgs){
     if(o.down&&!vals.down)vals.down=money(+o.down); if(o.monthly&&!vals.monthly)vals.monthly=money(+o.monthly);
     if(o.areas&&!vals.area)vals.area=o.areas; if((o.beds||o.baths)&&!vals.looking)vals.looking=[o.beds,o.baths].filter(Boolean).join(' / ');
     if(o.timeline&&!vals.timeline)vals.timeline=o.timeline;}
+  const ai=scAiGet(c,st,msgs);
+  if(ai){ Object.keys(ai.facts||{}).forEach(k=>{vals[k]=ai.facts[k]}); if(ai.stop)out.closed=true;
+    const g=pb.facts.find(f=>f.goal); if(g){ if(ai.handoff)vals[g.k]=ai.handoffSaid||vals[g.k]||'agreed'; else if(!ai.handoff&&!SC_YES.test(String(vals[g.k]||'')))delete vals[g.k]; } }
   out.facts=pb.facts.map(f=>({k:f.k,label:f.label,val:vals[f.k]||'',goal:!!f.goal,ask:f.ask}));
   out.next=out.facts.find(f=>!f.val)||null;
   const goal=out.facts.find(f=>f.goal);
@@ -6719,6 +6722,30 @@ function scSuggest(c,st,msgs){
   ['Is there anything else I can answer for you?','Would a quick call be easier?','Thanks, '+first+'. I will be in touch.'].forEach(x=>{if(out.length<3)out.push(x)});
   return out.slice(0,3);
 }
+/* ---------- AI-written replies ----------
+   When an agent is on for a lead (lead switch, agent switch and master all on) and the
+   CRM is signed in to the cloud, the thread asks the superchat function for replies written
+   from the playbook and the real conversation. Results are kept per thread state, so a
+   thread is only sent once until a new message arrives. If the call fails, the scripted
+   suggestions stay. */
+let SC_AI={}, SC_LAST={};
+function scAiKey(c,st,msgs){const l=msgs[msgs.length-1];return c.id+'|'+st.agent+'|'+msgs.length+'|'+(l?l.id:'')}
+function scAiGet(c,st,msgs){const r=SC_AI[scAiKey(c,st,msgs)];return r&&r.replies?r:null}
+async function scAskAI(c,st,msgs){
+  const k=scAiKey(c,st,msgs); if(SC_AI[k])return; SC_AI[k]={pending:true};
+  try{
+    const pb=SC_PLAYBOOKS[st.agent];
+    const {data:{session}}=await sb.auth.getSession();
+    const res=await fetch(SUPABASE_URL+'/functions/v1/superchat',{method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
+      body:JSON.stringify({clientId:c.id,agent:st.agent,playbook:{goal:pb.goal,rules:pb.rules,handoff:pb.handoff,facts:pb.facts.map(f=>({k:f.k,label:f.label,ask:f.ask,goal:!!f.goal}))}})});
+    const out=await res.json();
+    if(!res.ok||out.error)throw new Error(out.error||'AI request failed');
+    SC_AI[k]=out;
+  }catch(e){ SC_AI[k]={failed:String(e.message||e)}; console.warn('[superchat ai]',e); }
+  /* show the result if this lead's profile is still open and nobody is mid-typing */
+  if(page==='client'&&pageArg===c.id){const i=document.getElementById('sc-in');if(!i||!i.value)refresh();}
+}
 function scHandoff(cid){
   const c=C(cid);if(!c)return;const st=scState(c), plan=scPlan(c,st,scMsgs(cid));
   if(!plan.handoff)return;
@@ -6779,8 +6806,15 @@ function vScThread(c){
   h+='</div>';
   h+=vScPlan(c,st,msgs);
   if(canSend&&c.phone&&!c.smsOptOut){
-    const sug=scSuggest(c,st,msgs);
-    h+='<div class="sc-sugl">Suggested replies'+(ag&&st.on?' from '+ag.name:'')+'</div><div class="sc-sugs">'+
+    let sug=scSuggest(c,st,msgs), tag='';
+    if(st.on&&!scLocal()){
+      const k=scAiKey(c,st,msgs), r=SC_AI[k];
+      if(r&&r.replies){sug=r.replies;tag=' \u00b7 written by AI'}
+      else if(r&&r.failed){tag=' \u00b7 scripted (AI unavailable)'}
+      else{tag=' \u00b7 '+ag.name+' is writing\u2026';scAskAI(c,st,msgs)}
+    }
+    SC_LAST[c.id]=sug;
+    h+='<div class="sc-sugl">Suggested replies'+(ag&&st.on?' from '+ag.name:'')+tag+'</div><div class="sc-sugs">'+
       sug.map((s,i)=>'<button class="sc-sug" onclick="scUse(\''+c.id+'\','+i+')">'+esc(s)+'</button>').join('')+'</div>';
     h+='<div class="sc-comp"><textarea id="sc-in" rows="1" placeholder="Text message" oninput="scDraft[\''+c.id+'\']=this.value;this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,120)+\'px\'">'+esc(scDraft[c.id]||'')+'</textarea>'+
       '<button class="sc-send" onclick="scSend(\''+c.id+'\')" title="Send from the office line" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>'+
@@ -6793,7 +6827,7 @@ function vScThread(c){
 function scAfter(){const t=document.getElementById('sc-thread');if(t)t.scrollTop=t.scrollHeight;
   const i=document.getElementById('sc-in');if(i&&i.value){i.style.height='auto';i.style.height=Math.min(i.scrollHeight,120)+'px'}}
 function scUse(cid,i){
-  const c=C(cid);if(!c)return;const sug=scSuggest(c,scState(c),scMsgs(cid));
+  const c=C(cid);if(!c)return;const sug=SC_LAST[cid]||scSuggest(c,scState(c),scMsgs(cid));
   const el=document.getElementById('sc-in');if(!el)return;
   el.value=sug[i]||'';scDraft[cid]=el.value;el.focus();el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';
 }
