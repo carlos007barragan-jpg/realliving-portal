@@ -515,6 +515,8 @@ select.tfilter{padding:7px 9px}
 .sc-send svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .sc-foot{padding:2px 16px 12px;font-size:11.5px}
 .sc-phone{color:var(--mut);text-decoration:underline;cursor:pointer}
+.sc-swm{margin:8px 0 2px;padding:3px 10px 3px 3px;font-size:11.5px}
+.sc-swm .sc-knob{width:16px;height:16px}
 .sc-agents{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:14px}
 @media(max-width:1250px){.sc-agents{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.sc-agents{grid-template-columns:1fr}.sc-row{max-width:88%}}
@@ -6509,8 +6511,19 @@ function scState(c){
   const open=S.deals.filter(x=>x.clientId===c.id&&!isFinal(x));
   let agent=(c.sc&&c.sc.agent)||(d&&d.agent)||null;
   if(!agent){for(const x of open){if(SC_PIPE_AGENT[x.pipe]){agent=SC_PIPE_AGENT[x.pipe];break}}}
-  const on=c.sc&&typeof c.sc.on==='boolean'?c.sc.on:!!(d&&d.on);
-  return {agent:agent,on:on&&!!agent};
+  const leadOn=!!agent&&(c.sc&&typeof c.sc.on==='boolean'?c.sc.on:!!(d&&d.on));
+  return {agent:agent,leadOn:leadOn,on:leadOn&&scEnabled(agent)};
+}
+/* Team-wide switches, kept with the other team settings so they sync to everyone:
+   one master switch and one per agent. Everything starts OFF. */
+function scTeam(){const t=(S.targets&&S.targets.sc)||{};return {master:t.master===true,agents:t.agents||{}}}
+function scEnabled(k){const t=scTeam();return !!k&&t.master&&t.agents[k]===true}
+function scCanAdmin(){return me.role==='owner'||me.role==='manager'}
+function scSetTeam(k){
+  if(!scCanAdmin())return;const t=scTeam();
+  if(k==='master')t.master=!t.master;else t.agents=Object.assign({},t.agents,{[k]:!(t.agents[k]===true)});
+  S.targets=Object.assign({},S.targets||{},{sc:t});save();refresh();
+  toast(k==='master'?('All agents '+(t.master?'on':'off')):(SC_AGENTS[k].name+' '+(t.agents[k]?'on':'off')+' for the team'));
 }
 function scMsgs(cid){
   const real=S.touches.filter(t=>t.clientId===cid&&(t.kind==='text_in'||t.kind==='text_out')&&t.body);
@@ -6590,8 +6603,10 @@ function vScThread(c){
     '<div class="sc-sub">'+(c.phone?esc(c.phone):'No phone number on file')+(c.smsOptOut?' · <b style="color:var(--red)">replied STOP</b>':'')+'</div></div>';
   h+='<select class="sc-agent" onchange="scSetAgent(\''+c.id+'\',this.value)" title="Which agent works this lead"><option value="">No agent</option>'+
     Object.keys(SC_AGENTS).map(k=>'<option value="'+k+'"'+(st.agent===k?' selected':'')+'>'+SC_AGENTS[k].name+' · '+SC_AGENTS[k].role+'</option>').join('')+'</select>';
-  h+='<button class="sc-sw'+(st.on?' on':'')+'" '+(ag?'':'disabled ')+'onclick="scToggle(\''+c.id+'\')" title="'+(ag?'Turn the agent on or off for this lead':'Pick an agent first')+'"><span class="sc-knob"></span><span class="sc-swl">'+(st.on?'Agent on':'Agent off')+'</span></button></div>';
-  if(ag)h+='<div class="sc-note">'+(st.on
+  h+='<button class="sc-sw'+(st.leadOn?' on':'')+'" '+(ag?'':'disabled ')+'onclick="scToggle(\''+c.id+'\')" title="'+(ag?'Turn the agent on or off for this lead':'Pick an agent first')+'"><span class="sc-knob"></span><span class="sc-swl">'+(st.leadOn?'Agent on':'Agent off')+'</span></button></div>';
+  if(ag)h+='<div class="sc-note">'+(st.leadOn&&!st.on
+      ? '<b>'+ag.name+'</b> is on for this lead but switched off for the whole team on the Super Chat page, so nothing is prepared or sent.'
+      : st.on
       ? '<b style="color:'+ag.color+'">'+ag.name+'</b> is on for this lead and prepares replies below. Nothing sends until a person taps Send.'
       : '<b>'+ag.name+'</b> is off for this lead. Replies here are all yours.')+'</div>';
   h+='<div class="sc-thread" id="sc-thread">';
@@ -6634,10 +6649,10 @@ function scSetAgent(cid,k){
 }
 function scToggle(cid){
   const c=C(cid);if(!c)return;const st=scState(c);if(!st.agent)return;
-  c.sc=Object.assign({},c.sc||{},{agent:st.agent,on:!st.on});
-  if(scLocal()&&scDemo()[cid])scDemo()[cid].on=!st.on;
-  logAct(null,cid,'Super Chat: '+SC_AGENTS[st.agent].name+' turned '+(st.on?'off':'on')+' for this lead.');
-  save();refresh();toast(SC_AGENTS[st.agent].name+' is '+(st.on?'off':'on')+' for '+c.name);
+  c.sc=Object.assign({},c.sc||{},{agent:st.agent,on:!st.leadOn});
+  if(scLocal()&&scDemo()[cid])scDemo()[cid].on=!st.leadOn;
+  logAct(null,cid,'Super Chat: '+SC_AGENTS[st.agent].name+' turned '+(st.leadOn?'off':'on')+' for this lead.');
+  save();refresh();toast(SC_AGENTS[st.agent].name+' is '+(st.leadOn?'off':'on')+' for '+c.name+(!st.leadOn&&!scEnabled(st.agent)?' (still off for the team)':''));
 }
 async function scSend(cid,via){
   const c=C(cid);if(!c)return;const el=document.getElementById('sc-in');
@@ -6677,6 +6692,7 @@ function scConvos(){
     const c=C(id);if(!c)return null;
     if(mine){const own=c.assignedTo===me.id||c.genBy===me.id||S.deals.some(d=>d.clientId===id&&d.agentId===me.id);if(!own)return null}
     const msgs=scMsgs(id), last=msgs[msgs.length-1]||null, st=scState(c);
+    if(c.sc&&c.sc.clearedAt&&!st.leadOn&&(!last||String(last.ts)<=String(c.sc.clearedAt)))return null;
     return {c:c,msgs:msgs,last:last,st:st,waiting:!!(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt)))};
   }).filter(Boolean).sort((a,b)=>String((b.last||{}).ts||'').localeCompare(String((a.last||{}).ts||'')));
 }
@@ -6687,6 +6703,14 @@ function scHandled(cid,quiet){
   c.sc=Object.assign({},c.sc||{},{handledAt:new Date().toISOString()});
   if(!quiet){save();refresh();toast('Marked handled')}
 }
+function scClearList(){
+  const w=scConvos().filter(x=>scFilter==='all'||x.st.agent===scFilter);if(!w.length)return;
+  if(!confirm('Clear '+w.length+' conversation'+(w.length===1?'':'s')+' from this list? The messages stay on each contact\u2019s profile, and a conversation comes back when a new text arrives.'))return;
+  const now=new Date().toISOString();
+  w.forEach(x=>{x.c.sc=Object.assign({},x.c.sc||{},{clearedAt:now,handledAt:now,on:false})});
+  if(scLocal()){const d=scDemo();w.forEach(x=>{if(d[x.c.id])d[x.c.id].on=false})}
+  save();refresh();toast('List cleared');
+}
 function scClearAll(){
   const w=scConvos().filter(x=>x.waiting);if(!w.length)return;
   if(!confirm('Mark '+w.length+' waiting conversation'+(w.length===1?'':'s')+' as handled?'))return;
@@ -6695,19 +6719,21 @@ function scClearAll(){
 function vSuperChat(){
   const all=scConvos(), since=Date.now()-7*864e5;
   let h='<div class="sect-head"><h1 style="font-size:24px">Super Chat</h1><span class="spacer"></span>'+
-    (scLocal()?'<span class="tag" style="border-color:var(--amber);color:var(--amber)">Sandbox · sample conversations, nothing is sent</span>':'')+'</div>';
+    (scLocal()?'<span class="tag" style="border-color:var(--amber);color:var(--amber);margin-right:10px">Sandbox · sample conversations, nothing is sent</span>':'')+
+    '<button class="sc-sw'+(scTeam().master?' on':'')+'" '+(scCanAdmin()?'':'disabled ')+'onclick="scSetTeam(\'master\')" title="Master switch for every agent"><span class="sc-knob"></span><span class="sc-swl">'+(scTeam().master?'All agents on':'All agents off')+'</span></button></div>';
   h+='<div class="sc-agents">'+Object.keys(SC_AGENTS).map(k=>{
     const a=SC_AGENTS[k], cv=all.filter(x=>x.st.agent===k);
     const on=cv.filter(x=>x.st.on).length, wait=cv.filter(x=>x.waiting).length;
     let sent=0,rep=0;cv.forEach(x=>x.msgs.forEach(m=>{if(new Date(m.ts).getTime()<since)return;if(m.kind==='text_in')rep++;else if(m.bot===k)sent++}));
     return '<div class="sc-acard'+(scFilter===k?' on':'')+'" onclick="scFilter=scFilter===\''+k+'\'?\'all\':\''+k+'\';go(\'superchat\')">'+
       '<div class="sc-ahead"><span class="sc-dot" style="background:'+a.color+'"></span><b>'+a.name+'</b><span class="sc-role">'+a.role+'</span></div>'+
+      '<button class="sc-sw sc-swm'+(scTeam().agents[k]===true?' on':'')+'" '+(scCanAdmin()?'':'disabled ')+'onclick="event.stopPropagation();scSetTeam(\''+k+'\')" title="Turn '+a.name+' on or off for the whole team"><span class="sc-knob"></span><span class="sc-swl">'+(scTeam().agents[k]===true?(scTeam().master?'On':'On · paused by master'):'Off')+'</span></button>'+
       '<div class="sc-aline">'+esc(a.line)+'</div>'+
       '<div class="sc-anums"><div><b>'+cv.length+'</b><small>Conversations</small></div><div><b>'+on+'</b><small>Agent on</small></div><div><b'+(wait?' style="color:var(--red)"':'')+'>'+wait+'</b><small>Waiting on us</small></div><div><b>'+rep+'</b><small>Replies, 7 days</small></div></div></div>';
   }).join('')+'</div>';
   const list=all.filter(x=>scFilter==='all'||x.st.agent===scFilter);
   h+='<div class="card" style="margin-top:16px;padding:0"><div class="sc-lhead"><b>'+(scFilter==='all'?'All conversations':SC_AGENTS[scFilter].name+'’s conversations')+'</b><span class="cnt">'+list.length+'</span><span class="spacer" style="flex:1"></span>'+
-    (list.some(x=>x.waiting)&&me.role!=='agent'?'<button class="btn ghost small" onclick="scClearAll()">Clear all waiting</button>':'')+(scFilter!=='all'?'<button class="btn ghost small" onclick="scFilter=\'all\';go(\'superchat\')">Show all</button>':'')+'</div>';
+    (list.some(x=>x.waiting)&&me.role!=='agent'?'<button class="btn ghost small" onclick="scClearAll()">Clear all waiting</button>':'')+(list.length&&scCanAdmin()?'<button class="btn ghost small" onclick="scClearList()">Clear list</button>':'')+(scFilter!=='all'?'<button class="btn ghost small" onclick="scFilter=\'all\';go(\'superchat\')">Show all</button>':'')+'</div>';
   if(!list.length)h+='<div class="empty" style="padding:26px">No text conversations yet.</div>';
   list.forEach(x=>{
     const a=x.st.agent?SC_AGENTS[x.st.agent]:null, l=x.last;
