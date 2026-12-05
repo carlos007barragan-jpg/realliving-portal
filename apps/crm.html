@@ -546,6 +546,14 @@ select.tfilter{padding:7px 9px}
 .sc-anums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sc-anums b{display:block;font-size:19px}
 .sc-anums small{font-size:10.5px;color:var(--mut)}
+.sc-fu-sum{font-size:12px;font-weight:600;margin-left:6px}
+.sc-fu-done{font-size:12px;color:var(--mut);margin-right:8px}
+.sc-fu-when{font-weight:400;color:var(--mut);margin-left:8px;font-size:11.5px}
+.sc-fu-acts{display:flex;gap:6px;flex:none;align-items:center}
+.sc-fu-acts a.btn{text-decoration:none}
+.sc-fu-more{padding:11px 16px;text-align:center;font-size:12.5px;font-weight:600;color:var(--mut);cursor:pointer;border-top:1px solid var(--line)}
+.sc-fu-more:hover{background:var(--panel2)}
+@media(max-width:640px){.sc-fu{flex-wrap:wrap}.sc-fu-acts{width:100%}.sc-fu-acts .btn{flex:1;text-align:center}.sc-fu-sum,.sc-fu-done{display:none}}
 .sc-lhead{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
 .sc-item{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
 .sc-item:last-child{border-bottom:0}
@@ -6733,6 +6741,10 @@ function scSuggest(c,st,msgs){
   const missing=plan.facts.filter(f=>!f.val), goal=plan.facts.find(f=>f.goal);
   const out=[];
   if(!msgs.length&&a==='sofia')out.push('Hi '+first+', thanks for reaching out to Real Living. '+pb.facts[0].ask);
+  const rep=((U(me.id==='admin'?realUid():me.id).name)||'').split(' ')[0];const repIs=rep&&rep!=='\u2014'?', this is '+rep:'';
+  if(!msgs.length&&a==='max')out.push('Hi '+first+repIs+'. I am a local buyer looking to buy a house in your area, not list it. Is the property still yours?');
+  if(!msgs.length&&a==='leo')out.push('Hi '+first+repIs+' with Real Living. We have new investment deals coming up. Are there areas or zip codes you want me to stick to?');
+  if(!msgs.length&&a==='grace')out.push('Hi '+first+repIs+' with Real Living, checking in on your file. Is there anything you need from us right now?');
   if(!msgs.length&&a==='nina')out.push('Hi '+first+', thank you for your application with ASAP Lending. We will have an ARV back to you within 48 hours. '+pb.facts[0].ask);
   missing.forEach(f=>{if(out.length<2&&!f.goal)out.push(f.ask)});
   if(goal&&!goal.val)out.push(goal.ask);
@@ -6926,11 +6938,103 @@ function scClearAll(){
   if(!confirm('Mark '+w.length+' waiting conversation'+(w.length===1?'':'s')+' as handled?'))return;
   w.forEach(x=>scHandled(x.c.id,true));save();refresh();toast(w.length+' marked handled');
 }
+/* ---------- follow-up queue ----------
+   One list per person of the leads that need a touch today, worked out from the calls and
+   texts already logged on each lead. It does not depend on the agent switches or on the
+   office line: a person sends from their own phone and the CRM logs it.
+   Order: people who replied and are waiting, new leads not yet contacted, follow-ups that
+   have come due, then older leads nobody ever contacted. */
+let scFuWho='', scFuMore=false;
+const SC_FU_DEFAULT=[2,5,10], SC_FU_REPEAT=7, SC_FU_FRESH=14;
+const SC_FU_KIND={reply:['Replied, waiting on us','var(--red)'],fresh:['New, not contacted yet','#1E7B3C'],due:['Follow-up due','var(--gold2)'],cold:['Never contacted','var(--mut)']};
+function scFuOwner(c,deals){const d=deals.find(x=>x.agentId);return (d&&d.agentId)||c.assignedTo||c.genBy||''}
+function scFollowUps(){
+  const byC={}, tBy={}, demo=scDemo(), now=NOW().getTime(), out=[];
+  S.deals.forEach(d=>{if(d.clientId&&!isFinal(d))(byC[d.clientId]=byC[d.clientId]||[]).push(d)});
+  S.touches.forEach(t=>{if(t.clientId&&/^(call|text)_(in|out)$/.test(t.kind))(tBy[t.clientId]=tBy[t.clientId]||[]).push(t)});
+  const booked={};S.appts.forEach(x=>{if(x.clientId&&!x.done&&new Date(x.dt).getTime()>=now)booked[x.clientId]=1});
+  Object.keys(tBy).concat(Object.keys(demo)).forEach(id=>{if(!byC[id])byC[id]=[]});
+  Object.keys(byC).forEach(id=>{
+    const c=C(id);if(!c||!c.phone)return;
+    if(c.sc&&c.sc.snoozeUntil&&new Date(c.sc.snoozeUntil).getTime()>now)return;
+    const ts=(tBy[id]||[]).concat(demo[id]?demo[id].msgs:[]).sort((a,b)=>String(a.ts).localeCompare(String(b.ts)));
+    if(ts.some(t=>t.kind==='text_in'&&SC_NO.test(String(t.body||''))))return;
+    const last=ts[ts.length-1]||null, st=scState(c), pb=st.agent?SC_PLAYBOOKS[st.agent]:null;
+    const days=last?(now-new Date(last.ts).getTime())/864e5:0;
+    const waiting=!!(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt)));
+    if(!waiting&&(!byC[id].length||booked[id]))return;
+    let kind='', age=0;
+    if(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt))){kind='reply';age=days}
+    else if(!ts.some(t=>/_out$/.test(t.kind))){
+      const made=c.createdAt||byC[id].map(d=>d.createdAt).filter(Boolean).sort()[0]||'';
+      age=made?(now-new Date(made).getTime())/864e5:999;
+      kind=age<=SC_FU_FRESH?'fresh':'cold';
+    } else {
+      let n=0;for(let i=ts.length-1;i>=0&&/_out$/.test(ts[i].kind);i--)n++;
+      const cad=pb&&pb.cadence&&pb.cadence.length?pb.cadence:SC_FU_DEFAULT;
+      const gap=n<=1?cad[0]:(n<=cad.length?cad[n-1]-cad[n-2]:SC_FU_REPEAT);
+      if(days<gap)return;
+      kind='due';age=days-gap;
+    }
+    out.push({c:c,st:st,kind:kind,age:age,last:last,owner:scFuOwner(c,byC[id]),deals:byC[id]});
+  });
+  const rank={reply:0,fresh:1,due:2,cold:3};
+  return out.sort((a,b)=>rank[a.kind]-rank[b.kind]||(a.kind==='fresh'?a.age-b.age:b.age-a.age));
+}
+function scFuAgo(d){return d<1?'today':(d<2?'1 day':Math.floor(d)+' days')}
+function scFuText(cid){
+  const c=C(cid);if(!c)return;
+  if(!scDraft[cid]&&!c.smsOptOut){const s=scSuggest(c,scState(c),scMsgs(cid));scDraft[cid]=s[0]||''}
+  go('client',cid);
+  setTimeout(()=>{const el=document.getElementById('sc-in');if(el){el.scrollIntoView({block:'center'});el.focus();scAfter()}},60);
+}
+function scFuLater(cid){
+  const c=C(cid);if(!c)return;
+  c.sc=Object.assign({},c.sc||{},{snoozeUntil:new Date(Date.now()+3*864e5).toISOString()});
+  save();refresh();toast(c.name+' comes back in 3 days');
+}
+function vScFollow(){
+  const all=scFollowUps(), mgr=me.role!=='agent', mine=me.id==='admin'?realUid():me.id;
+  const who=mgr?scFuWho:mine;
+  const rows=all.filter(x=>!who||x.owner===who);
+  const today=NOW().toDateString();
+  const done=S.touches.filter(t=>/_out$/.test(t.kind)&&new Date(t.ts).toDateString()===today&&(!who||t.agentId===who)).length;
+  const cnt=k=>rows.filter(x=>x.kind===k).length;
+  let h='<div class="card" style="margin-top:14px;padding:0" id="sc-follow"><div class="sc-lhead"><b>'+(mgr&&!who?'Follow-ups for the team':(who===mine?'Your follow-ups':esc(U(who).name.split(' ')[0])+'’s follow-ups'))+'</b><span class="cnt">'+rows.length+'</span>'+
+    '<span class="sc-fu-sum">'+['reply','fresh','due','cold'].filter(k=>cnt(k)).map(k=>'<span style="color:'+SC_FU_KIND[k][1]+'">'+cnt(k)+' '+SC_FU_KIND[k][0].toLowerCase()+'</span>').join(' · ')+'</span>'+
+    '<span class="spacer" style="flex:1"></span><span class="sc-fu-done">'+done+' sent or called today</span>';
+  if(mgr){
+    const per={};all.forEach(x=>{per[x.owner]=(per[x.owner]||0)+1});
+    h+='<select class="sc-agent" onchange="scFuWho=this.value;scFuMore=false;go(\'superchat\')" title="Whose follow-ups to show"><option value="">Everyone</option>'+
+      Object.keys(per).sort((a,b)=>per[b]-per[a]).map(u=>'<option value="'+esc(u)+'"'+(who===u?' selected':'')+'>'+esc(u?U(u).name:'Unassigned')+' · '+per[u]+'</option>').join('')+'</select>';
+  }
+  h+='</div>';
+  if(!rows.length)h+='<div class="empty" style="padding:22px">Nobody needs a follow-up right now.</div>';
+  const lim=scFuMore?60:8;
+  rows.slice(0,lim).forEach(x=>{
+    const k=SC_FU_KIND[x.kind], a=x.st.agent?SC_AGENTS[x.st.agent]:null, stop=!!x.c.smsOptOut;
+    const sug=stop?'Replied STOP. Call only.':(scDraft[x.c.id]||scSuggest(x.c,x.st,scMsgs(x.c.id))[0]||'');
+    const when=x.kind==='reply'?'replied '+scFuAgo(x.age)+(x.age<1?'':' ago')
+      :x.kind==='due'?'last contact '+scFuAgo((NOW()-new Date(x.last.ts))/864e5)+((NOW()-new Date(x.last.ts))/864e5<1?'':' ago')
+      :'came in '+(x.age>=999?'a while ago':scFuAgo(x.age)+(x.age<1?'':' ago'));
+    h+='<div class="sc-item sc-fu" onclick="go(\'client\',\''+x.c.id+'\')">'+
+      '<div style="flex:1;min-width:0"><div class="sc-iname">'+esc(x.c.name)+' <span class="sc-wait" style="color:'+k[1]+';border-color:'+k[1]+'">'+k[0]+'</span>'+
+        '<small class="sc-fu-when">'+when+(mgr&&!who?' · '+esc(x.owner?U(x.owner).name.split(' ')[0]:'Unassigned'):'')+(a?' · '+a.line:'')+'</small></div>'+
+      '<div class="sc-isnip">'+(x.kind==='reply'&&x.last?'They said: “'+esc(String(x.last.body).slice(0,90))+'”':'Suggested: '+esc(String(sug).slice(0,120)))+'</div></div>'+
+      '<div class="sc-fu-acts">'+(stop?'':'<button class="btn small" onclick="event.stopPropagation();scFuText(\''+x.c.id+'\')">Text</button>')+
+        '<a class="btn ghost small" href="tel:'+esc(String(x.c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
+        '<button class="btn ghost small" onclick="event.stopPropagation();scFuLater(\''+x.c.id+'\')" title="Hide for 3 days">Later</button></div></div>';
+  });
+  if(rows.length>lim)h+='<div class="sc-fu-more" onclick="scFuMore=true;go(\'superchat\')">Show '+Math.min(60,rows.length)+' of '+rows.length+'</div>';
+  else if(scFuMore&&rows.length>8)h+='<div class="sc-fu-more" onclick="scFuMore=false;go(\'superchat\')">Show fewer</div>';
+  return h+'</div>';
+}
 function vSuperChat(){
   const all=scConvos(), since=Date.now()-7*864e5;
   let h='<div class="sect-head"><h1 style="font-size:24px">Super Chat</h1><span class="spacer"></span>'+
     (scLocal()?'<span class="tag" style="border-color:var(--amber);color:var(--amber);margin-right:10px">Sandbox · sample conversations, nothing is sent</span>':'')+
     '<button class="sc-sw'+(scTeam().master?' on':'')+'" '+(scCanAdmin()?'':'disabled ')+'onclick="scSetTeam(\'master\')" title="Master switch for every agent"><span class="sc-knob"></span><span class="sc-swl">'+(scTeam().master?'All agents on':'All agents off')+'</span></button></div>';
+  if(me.role!=='marketing')h+=vScFollow();
   h+='<div class="sc-agents">'+Object.keys(SC_AGENTS).map(k=>{
     const a=SC_AGENTS[k], cv=all.filter(x=>x.st.agent===k);
     const on=cv.filter(x=>x.st.on).length, wait=cv.filter(x=>x.waiting).length;
