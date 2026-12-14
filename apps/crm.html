@@ -1676,32 +1676,17 @@ function bellChime(force){
 document.addEventListener('pointerdown',function(){try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){_bellCtx=_bellCtx||new AC();if(_bellCtx.state==='suspended')_bellCtx.resume()}}catch(e){}},{once:true});
 function bellAnnounce(feed){
   const who=bellSeenKey(), top=feed.reduce((a,x)=>(x.ts||'')>a?(x.ts||''):a,'');
-  if(_bellWho!==who||_bellTop===null){_bellWho=who;_bellTop=top;try{if(feed.some(x=>(x.ts||'')>bellLastSeen()))bellRingStart()}catch(e){}return}   /* first look after signing in: no pop-up, but unread items start the repeat ring */
+  if(_bellWho!==who||_bellTop===null){_bellWho=who;_bellTop=top;return}   /* first look after signing in or opening the page: no sound */
   if(top<=_bellTop)return;
   const fresh=feed.filter(x=>(x.ts||'')>_bellTop);_bellTop=top;
   const x=fresh[0];if(!x)return;
-  bellChime();bellRingStart();
+  bellChime();
   const msg=x.hot?'Missed call: '+x.name:(x.assignedNew?'Lead assigned: ':x.again?'New website inquiry: ':'New lead submitted: ')+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':'');
   try{const el=document.getElementById('toast');el.textContent='\ud83d\udd14 '+msg;el.style.display='block';el.style.cursor='pointer';
     el.onclick=function(){el.style.display='none';el.onclick=null;el.style.cursor='';if(x.id)go('client',x.id)};
     clearTimeout(el._t);el._t=setTimeout(()=>{el.style.display='none';el.onclick=null;el.style.cursor=''},9000)}catch(e){}
   bellDesktop(msg,x.id);
 }
-/* The bell keeps ringing every 20 seconds until someone opens it, so a lead is not missed
-   because nobody was looking at the screen. It also rings while the tab is in the background. */
-let _bellRing=null;
-function bellUnread(){const seen=bellLastSeen();return bellFeed().filter(x=>(x.ts||'')>seen).length}
-function bellRingStart(){
-  if(_bellRing)return;
-  _bellRing=setInterval(()=>{let n=0;try{n=me?bellUnread():0}catch(e){}
-    if(!n){bellRingStop();return}
-    bellChime();
-    try{if(!document.hasFocus())document.title='('+n+') New lead \u2014 Real Living CRM'}catch(e){}
-  },20000);
-}
-function bellRingStop(){if(_bellRing){clearInterval(_bellRing);_bellRing=null}try{if(/^\(\d+\) New lead/.test(document.title))document.title=_bellTitle}catch(e){}}
-const _bellTitle=document.title;
-window.addEventListener('focus',()=>{try{if(/^\(\d+\) New lead/.test(document.title))document.title=_bellTitle}catch(e){}});
 /* A system notification, so it shows over other windows while the CRM tab is open somewhere. */
 function bellDesktop(msg,id){
   try{
@@ -1733,7 +1718,6 @@ function toggleBell(e){
   p.innerHTML=bellPanelHtml(bellFeed(),prevSeen);
   p.style.display='block';
   try{localStorage.setItem(bellSeenKey(),NOW().toISOString());}catch(e2){}
-  bellRingStop();
   const badge=document.getElementById('bellbadge');if(badge)badge.style.display='none';
 }
 function bellOpen(id){const p=document.getElementById('bellpanel');if(p)p.style.display='none';go('client',id);}
