@@ -551,6 +551,31 @@ select.tfilter{padding:7px 9px}
 .sc-anums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sc-anums b{display:block;font-size:19px}
 .sc-anums small{font-size:10.5px;color:var(--mut)}
+.nf-card{margin-bottom:14px}
+.nf-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;margin:14px 0}
+.nf-step{display:flex;gap:9px;align-items:flex-start}
+.nf-dot{flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line2);display:grid;place-items:center;font-size:12px;color:#fff;margin-top:1px}
+.nf-step.ok .nf-dot{background:var(--green);border-color:var(--green)}
+.nf-step b{display:block;font-size:13px}
+.nf-step small{display:block;font-size:11.5px;color:var(--mut);line-height:1.45}
+.nf-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.nf-nums label{font-size:11px;color:var(--mut);display:block}
+.nf-nums label:last-child{grid-column:1/-1;max-width:260px}
+.nf-nums input,.nf-nums select{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:500 13.5px var(--body);background:#fff;color:var(--ink)}
+.nf-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.nf-sum div{background:var(--panel2);border-radius:10px;padding:10px 12px}
+.nf-sum small{display:block;font-size:11px;color:var(--mut)}
+.nf-sum b{font-size:17px}
+.nf-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.nf-opt{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer}
+.nf-opt.on{border-color:var(--gold);background:var(--goldsoft)}
+.nf-oh{margin-bottom:6px}.nf-oh b{font-size:14px}.nf-oh small{display:block;font-size:11.5px;color:var(--mut)}
+.nf-row{display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0}
+.nf-row span{color:var(--mut)}
+.nf-foot{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-top:12px}
+.nf-foot small{font-size:11.5px;color:var(--mut)}
+@media(max-width:900px){.nf-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.nf-nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.nf-steps,.nf-opts,.nf-sum{grid-template-columns:1fr}.nf-foot{flex-direction:column;align-items:stretch}}
 .sc-fu-goal{font-size:12.5px;color:var(--mut);margin-left:10px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .sc-fu-goal b{color:var(--ink);font-size:14px}
 .sc-fu-bar{display:inline-block;width:70px;height:6px;border-radius:99px;background:var(--panel2);overflow:hidden;margin-left:4px}
@@ -3451,7 +3476,7 @@ function vClient(id){
   const shown=tl.filter(a=>profTab==='all'||kindOf(a.text)===profTab);
   const TICO={touch:'M21 12a8 8 0 01-8 8H4l2-3a8 8 0 1115-5z',deal:'M4 8h16v11H4zM9 8V6a3 3 0 016 0v2',note:'M5 4h14v14l-4 3H5zM8 9h8M8 13h5'};
   const ttab=(k,l)=>'<button class="ttab'+(profTab===k?' on':'')+'" onclick="profTab=\''+k+'\';go(\'client\',\''+c.id+'\')">'+l+'</button>';
-  h+='<div>'+vScThread(c)+'<div class="card" style="margin-top:14px">'+
+  h+='<div>'+vNinaFile(c)+vScThread(c)+'<div class="card" style="margin-top:14px">'+
     '<div class="sect-head" style="margin-bottom:8px"><h2 style="font-size:19px">Activity</h2></div>'+
     (canNote?'<div style="display:flex;gap:8px;margin-bottom:12px;align-items:flex-start"><textarea id="note-in" rows="3" style="flex:1;resize:vertical;min-height:66px;line-height:1.6" placeholder="Add a note — calls, texts and stage moves log here automatically…"></textarea><button class="btn small" onclick="addNote(\''+c.id+'\')">Add</button></div>':'')+
     '<ul class="tl">'+(tl.length?tl.map(a=>{const k=kindOf(a.text);
@@ -6633,6 +6658,7 @@ function scState(c){
   const open=S.deals.filter(x=>x.clientId===c.id&&!isFinal(x));
   let agent=(c.sc&&c.sc.agent)||(d&&d.agent)||null;
   if(!agent){for(const x of open){if(SC_PIPE_AGENT[x.pipe]){agent=SC_PIPE_AGENT[x.pipe];break}}}
+  if(!agent&&/^ASAP Lending/i.test(c.source||''))agent='nina';
   const leadOn=!!agent&&(c.sc&&typeof c.sc.on==='boolean'?c.sc.on:!!(d&&d.on));
   return {agent:agent,leadOn:leadOn,on:leadOn&&scEnabled(agent)};
 }
@@ -6827,6 +6853,7 @@ function scSuggest(c,st,msgs){
   if(goal&&!goal.val)out.push(goal.ask);
   if(plan.follow&&plan.follow.due&&a==='sofia')out.unshift('Hi '+first+', just checking in. Did you get a chance to look at the homes on our site?');
   if(plan.follow&&plan.follow.due&&a==='max')out.unshift('Hi '+first+', following up on my last message. Still happy to talk whenever works for you.');
+  if(a==='nina'&&c.nina&&c.nina.termsOk&&goal&&!goal.val)out.unshift('Hi '+first+', your ARV review is back and your terms are ready. When is a good time for a call today to go over them?');
   if(goal&&goal.val)out.push('Perfect, I will have the team confirm that with you shortly.');
   ['Is there anything else I can answer for you?','Would a quick call be easier?','Thanks, '+first+'. I will be in touch.'].forEach(x=>{if(out.length<3)out.push(x)});
   return out.slice(0,3);
@@ -6914,7 +6941,8 @@ function vScThread(c){
   });
   h+='</div>';
   h+=vScPlan(c,st,msgs);
-  if(canSend&&c.phone&&!c.smsOptOut){
+  const noConsent=!c.smsOptOut&&scConsent(c)===false;
+  if(canSend&&c.phone&&!c.smsOptOut&&!noConsent){
     let sug=scSuggest(c,st,msgs), tag='';
     if(st.on&&!scLocal()){
       const k=scAiKey(c,st,msgs), r=SC_AI[k];
@@ -6930,6 +6958,8 @@ function vScThread(c){
       '<div class="sc-foot"><span class="sc-phone" onclick="scSend(\''+c.id+'\',\'phone\')">Send from my own phone instead</span></div>';
   } else if(c.smsOptOut){
     h+='<div class="sc-note" style="margin-top:10px">This contact replied STOP and cannot be texted. Call them instead.</div>';
+  } else if(noConsent){
+    h+='<div class="sc-note" style="margin-top:10px">This contact did not agree to text messages on the website form. Call them instead.'+(ninaCanDecide()?' <span class="sc-phone" onclick="scConsentSet(\''+c.id+'\')">They agreed by phone</span>':'')+'</div>';
   }
   return h+'</div>';
 }
@@ -6958,6 +6988,7 @@ async function scSend(cid,via){
   const body=(el?el.value:'').trim();
   if(!body){toast('Type a message first');return}
   if(c.smsOptOut){toast('This contact replied STOP');return}
+  if(scConsent(c)===false){toast('This contact did not agree to text messages');return}
   const who=me.id==='admin'?realUid():me.id, ts=new Date().toISOString();
   if(via==='phone'){
     /* Stopgap while the office line waits on carrier approval: opens the phone's own
@@ -7015,6 +7046,98 @@ function scClearAll(){
   if(!confirm('Mark '+w.length+' waiting conversation'+(w.length===1?'':'s')+' as handled?'))return;
   w.forEach(x=>scHandled(x.c.id,true));save();refresh();toast(w.length+' marked handled');
 }
+/* ---------- text consent ----------
+   The ASAP site records each lead's answer to the text-message checkbox in the website-lead
+   note ("Text consent: YES ..." or "Text consent: no ..."). The latest answer wins, and an
+   owner or manager can record consent given later by phone. null means the lead was never
+   asked (older leads and uploaded lists), which does not block texting. */
+function scConsent(c){
+  if(!c)return null; if(c.smsOptOut)return false;
+  let best=null;
+  S.acts.forEach(a=>{if(a.clientId!==c.id||!a.text)return;const m=String(a.text).match(/Text consent:\s*(YES|no)\b/i);
+    if(m&&(!best||String(a.ts)>String(best.ts)))best={ts:a.ts,yes:/yes/i.test(m[1])}});
+  if(c.sc&&typeof c.sc.consent==='boolean'&&(!best||String(c.sc.consentAt||'')>String(best.ts)))return c.sc.consent;
+  return best?best.yes:null;
+}
+function scConsentSet(cid){
+  const c=C(cid);if(!c)return;
+  if(!confirm('Record that '+c.name+' agreed to receive text messages? Only do this if they told you so directly.'))return;
+  c.sc=Object.assign({},c.sc||{},{consent:true,consentAt:new Date().toISOString(),consentBy:me.id==='admin'?realUid():me.id});
+  logAct(null,cid,'Text consent recorded by '+(U(c.sc.consentBy).name||'the team')+': the contact agreed to receive text messages.');
+  save();refresh();toast('Text consent recorded');
+}
+/* ---------- Nina's loan file ----------
+   One card on an ASAP borrower's profile that carries the file from application to approved
+   terms. The numbers use the same math as the calculator on asaplendinggroup.com. Nina never
+   picks the lender and never quotes terms: an owner or manager picks the lender and approves
+   the terms here, and only then does the thread suggest the "your terms are ready" text. */
+const NINA_OPT=[{k:'o1',rate:18,pts:0,name:'Low cash at closing'},{k:'o2',rate:11,pts:4,name:'Low monthly payment'}];
+const NINA_TIERS=[[2.5,'First loan, 2.5 points'],[1.5,'Second loan, 1.5 points'],[1,'Third or later, 1 point']];
+function ninaLenders(){const l=(S.targets&&S.targets.lenders)||[];return l.length?l:['1912 Capital']}
+function ninaCanDecide(){return me.role==='owner'||me.role==='manager'}
+function ninaMath(n){
+  const price=+n.price||0, rehab=+n.rehab||0, arv=+n.arv||0, asis=+n.asis||0, tier=+n.tier||2.5;
+  if(!price||!arv)return null;
+  const adv=Math.min(price,asis?asis*0.9:price)+rehab, loan=Math.max(0,Math.min(adv,arv*0.65));
+  const gap=Math.max(0,price+rehab-loan), brk=price*tier/100;
+  return {loan:loan,gap:gap,brk:brk,tier:tier,ratio:(price+rehab)/arv*100,
+    opts:NINA_OPT.map(o=>{const mo=loan*o.rate/100/12, orig=loan*o.pts/100;return {k:o.k,name:o.name,rate:o.rate,pts:o.pts,mo:mo,orig:orig,cash:gap+orig+750+brk}})};
+}
+function ninaSet(cid,key,val){
+  const c=C(cid);if(!c)return;const n=Object.assign({},c.nina||{});
+  if(['price','rehab','arv','asis'].includes(key))val=parseFloat(String(val).replace(/[^0-9.]/g,''))||0;
+  if(key==='tier')val=parseFloat(val)||2.5;
+  if(n[key]===val)return;
+  n[key]=val;
+  /* changing any number takes the approval back off */
+  if(['price','rehab','arv','asis','tier','opt'].includes(key)&&n.termsOk){n.termsOk=false;n.termsAt=null;n.termsBy=null}
+  c.nina=n;save();refresh();
+}
+function ninaLender(cid,val){
+  if(!ninaCanDecide())return;const c=C(cid);if(!c)return;
+  if(val==='__add'){const name=(prompt('Lender name')||'').trim();if(!name){refresh();return}
+    const l=ninaLenders();if(!l.includes(name)){S.targets=Object.assign({},S.targets||{},{lenders:l.concat([name])})}val=name}
+  c.nina=Object.assign({},c.nina||{},{lender:val||null,lenderBy:val?(me.id==='admin'?realUid():me.id):null,lenderAt:val?new Date().toISOString():null});
+  if(val)logAct(null,cid,'ASAP file: lender chosen, '+val+'.');
+  save();refresh();
+}
+function ninaApprove(cid){
+  if(!ninaCanDecide())return;const c=C(cid);if(!c||!c.nina)return;const n=c.nina,m=ninaMath(n);
+  if(!m||!n.opt){toast('Enter the numbers and pick an option first');return}
+  const o=m.opts.find(x=>x.k===n.opt), on=!n.termsOk;
+  c.nina=Object.assign({},n,{termsOk:on,termsAt:on?new Date().toISOString():null,termsBy:on?(me.id==='admin'?realUid():me.id):null});
+  logAct(null,cid,on?('ASAP file: terms approved. Loan '+money(m.loan)+' at '+o.rate+'% with '+o.pts+' points, broker fee '+money(m.brk)+', estimated cash at closing '+money(o.cash)+'.'):'ASAP file: terms approval removed.');
+  save();refresh();toast(on?'Terms approved':'Approval removed');
+}
+function vNinaFile(c){
+  const st=scState(c);if(st.agent!=='nina'||me.role==='marketing')return '';
+  const n=c.nina||{}, m=ninaMath(n), con=scConsent(c), msgs=scMsgs(c.id), can=ninaCanDecide();
+  const texted=msgs.some(x=>x.kind==='text_out');
+  const who=id=>id?esc((U(id).name||'').split(' ')[0]):'';
+  const step=(done,label,detail)=>'<div class="nf-step'+(done?' ok':'')+'"><span class="nf-dot">'+(done?'\u2713':'')+'</span><div><b>'+label+'</b><small>'+detail+'</small></div></div>';
+  const inp=(k,label)=>'<label>'+label+'<input inputmode="numeric" value="'+(n[k]?esc(Number(n[k]).toLocaleString('en-US')):'')+'" placeholder="$" onchange="ninaSet(\''+c.id+'\',\''+k+'\',this.value)"></label>';
+  let h='<div class="card nf-card" id="nina-file"><div class="sc-head"><div style="flex:1"><div class="sc-title">Nina\u2019s loan file</div><div class="sc-sub">ASAP Lending \u00b7 application to approved terms</div></div>'+
+    '<span class="tag" style="border-color:'+(n.termsOk?'var(--green)':'var(--gold)')+';color:'+(n.termsOk?'var(--green)':'var(--gold2)')+'">'+(n.termsOk?'Terms approved':(m?(n.lender?'Needs terms approval':'Needs a lender'):(n.lender?'Waiting on ARV':'New application')))+'</span></div>';
+  h+='<div class="nf-steps">'+
+    step(true,'Application in',(c.createdAt?new Date(c.createdAt).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'On file')+(c.email?' \u00b7 the site emails the thank-you':' \u00b7 no email on file'))+
+    step(con===true,'Text consent',con===true?'Agreed to texts':con===false?'<span style="color:var(--red)">Said no to texts. Call only.</span>'+(can?' <span class="sc-phone" onclick="scConsentSet(\''+c.id+'\')">They agreed by phone</span>':''):'Not asked on a form'+(can?' \u00b7 <span class="sc-phone" onclick="scConsentSet(\''+c.id+'\')">Record consent</span>':''))+
+    step(texted,'First text',texted?'Sent':(con===false?'Not allowed without consent':'Thank-you and the 48-hour ARV promise, ready in the thread below'))+
+    step(!!n.lender,'Lender',can?'<select class="sc-agent" onchange="ninaLender(\''+c.id+'\',this.value)"><option value="">Pick a lender</option>'+ninaLenders().map(l=>'<option'+(n.lender===l?' selected':'')+'>'+esc(l)+'</option>').join('')+'<option value="__add">Add a lender\u2026</option></select>'+(n.lender?' <span style="margin-left:6px">chosen by '+who(n.lenderBy)+'</span>':'')
+      :(n.lender?esc(n.lender)+' \u00b7 chosen by '+who(n.lenderBy):'Waiting on Carlos or Laylani to pick'))+
+    step(!!m,'ARV and numbers',m?'Loan to ARV '+m.ratio.toFixed(1)+'%'+(m.ratio>65?' <span style="color:var(--red)">\u00b7 over 65%, borrower covers the gap</span>':''):'Enter the purchase price and the ARV when it comes back')+
+    step(!!n.termsOk,'Terms approved',n.termsOk?'By '+who(n.termsBy)+' \u00b7 the thread can now invite the borrower to review terms':'Nothing is quoted to the borrower until this is approved')+'</div>';
+  h+='<div class="nf-nums">'+inp('price','Purchase price')+inp('rehab','Rehab budget')+inp('arv','ARV')+inp('asis','As-is value')+
+    '<label>Broker fee<select onchange="ninaSet(\''+c.id+'\',\'tier\',this.value)">'+NINA_TIERS.map(t=>'<option value="'+t[0]+'"'+((+n.tier||2.5)===t[0]?' selected':'')+'>'+t[1]+'</option>').join('')+'</select></label></div>';
+  if(m){
+    h+='<div class="nf-sum"><div><small>Maximum loan</small><b>'+money(m.loan)+'</b></div><div><small>Borrower cash toward purchase and rehab</small><b>'+money(m.gap)+'</b></div><div><small>ASAP broker fee, '+m.tier+' pts of price</small><b>'+money(m.brk)+'</b></div></div>';
+    h+='<div class="nf-opts">'+m.opts.map(o=>'<div class="nf-opt'+(n.opt===o.k?' on':'')+'" onclick="ninaSet(\''+c.id+'\',\'opt\',\''+o.k+'\')"><div class="nf-oh"><b>'+o.rate+'%, '+o.pts+' points</b><small>'+o.name+'</small></div>'+
+      '<div class="nf-row"><span>Monthly interest</span><b>'+money(o.mo)+'</b></div><div class="nf-row"><span>Lender origination</span><b>'+money(o.orig)+'</b></div>'+
+      '<div class="nf-row"><span>Lender admin fee</span><b>$750</b></div><div class="nf-row"><span>Estimated cash at closing</span><b>'+money(o.cash)+'</b></div></div>').join('')+'</div>';
+    h+='<div class="nf-foot"><small>6-month, interest-only. Title and closing costs are separate. An estimate until the lender confirms.</small>'+
+      (can?'<button class="btn small'+(n.termsOk?' ghost':'')+'" '+(n.opt?'':'disabled ')+'onclick="ninaApprove(\''+c.id+'\')">'+(n.termsOk?'Remove approval':(n.opt?'Approve these terms':'Pick an option to approve'))+'</button>':'<small>Carlos or Laylani approves the terms.</small>')+'</div>';
+  }
+  return h+'</div>';
+}
 /* ---------- follow-up queue ----------
    One list per person of the leads that need a touch today, worked out from the calls and
    texts already logged on each lead. It does not depend on the agent switches or on the
@@ -7031,6 +7154,7 @@ function scFollowUps(){
   S.touches.forEach(t=>{if(t.clientId&&/^(call|text)_(in|out)$/.test(t.kind))(tBy[t.clientId]=tBy[t.clientId]||[]).push(t)});
   const booked={};S.appts.forEach(x=>{if(x.clientId&&!x.done&&new Date(x.dt).getTime()>=now)booked[x.clientId]=1});
   Object.keys(tBy).concat(Object.keys(demo)).forEach(id=>{if(!byC[id])byC[id]=[]});
+  const web={};S.tasks.forEach(t=>{if(t.plan==='web-lead'&&!t.done&&t.clientId){web[t.clientId]=t.agentId||'';if(!byC[t.clientId])byC[t.clientId]=[]}});
   Object.keys(byC).forEach(id=>{
     const c=C(id);if(!c||!c.phone)return;
     if(c.sc&&c.sc.snoozeUntil&&new Date(c.sc.snoozeUntil).getTime()>now)return;
@@ -7039,7 +7163,7 @@ function scFollowUps(){
     const last=ts[ts.length-1]||null, st=scState(c), pb=st.agent?SC_PLAYBOOKS[st.agent]:null;
     const days=last?(now-new Date(last.ts).getTime())/864e5:0;
     const waiting=!!(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt)));
-    if(!waiting&&(!byC[id].length||booked[id]))return;
+    if(!waiting&&((!byC[id].length&&!(id in web))||booked[id]))return;
     let kind='', age=0;
     if(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt))){kind='reply';age=days}
     else if(!ts.some(t=>/_out$/.test(t.kind))){
@@ -7053,7 +7177,7 @@ function scFollowUps(){
       if(days<gap)return;
       kind='due';age=days-gap;
     }
-    out.push({c:c,st:st,kind:kind,age:age,last:last,owner:scFuOwner(c,byC[id]),deals:byC[id]});
+    out.push({c:c,st:st,kind:kind,age:age,last:last,owner:scFuOwner(c,byC[id])||web[id]||'',deals:byC[id]});
   });
   const rank={reply:0,fresh:1,due:2,cold:3};
   return out.sort((a,b)=>rank[a.kind]-rank[b.kind]||(a.kind==='fresh'?a.age-b.age:b.age-a.age));
@@ -7061,7 +7185,7 @@ function scFollowUps(){
 function scFuAgo(d){return d<1?'today':(d<2?'1 day':Math.floor(d)+' days')}
 function scFuText(cid){
   const c=C(cid);if(!c)return;
-  if(!scDraft[cid]&&!c.smsOptOut){const s=scSuggest(c,scState(c),scMsgs(cid));scDraft[cid]=s[0]||''}
+  if(!scDraft[cid]&&!c.smsOptOut&&scConsent(c)!==false){const s=scSuggest(c,scState(c),scMsgs(cid));scDraft[cid]=s[0]||''}
   go('client',cid);
   setTimeout(()=>{const el=document.getElementById('sc-in');if(el){el.scrollIntoView({block:'center'});el.focus();scAfter()}},60);
 }
@@ -7111,8 +7235,8 @@ function vScFollow(home){
   if(!rows.length)h+='<div class="empty" style="padding:22px">'+(tab==='today'?(done?'All caught up for today.':'Nobody needs a follow-up right now.'):'No older leads waiting.')+'</div>';
   const cap=tab==='today'?SC_FU_DAILY:60, lim=Math.min(cap,scFuMore?cap:(home?5:8));
   rows.slice(0,lim).forEach(x=>{
-    const k=SC_FU_KIND[x.kind], a=x.st.agent?SC_AGENTS[x.st.agent]:null, stop=!!x.c.smsOptOut;
-    const sug=stop?'Replied STOP. Call only.':(scDraft[x.c.id]||scSuggest(x.c,x.st,scMsgs(x.c.id))[0]||'');
+    const k=SC_FU_KIND[x.kind], a=x.st.agent?SC_AGENTS[x.st.agent]:null, stop=!!x.c.smsOptOut||scConsent(x.c)===false;
+    const sug=x.c.smsOptOut?'Replied STOP. Call only.':stop?'Did not agree to texts. Call only.':(scDraft[x.c.id]||scSuggest(x.c,x.st,scMsgs(x.c.id))[0]||'');
     const since=x.last?(NOW()-new Date(x.last.ts))/864e5:0;
     const when=x.kind==='reply'?'replied '+scFuAgo(x.age)+(x.age<1?'':' ago')
       :x.kind==='due'?'last contact '+scFuAgo(since)+(since<1?'':' ago')
