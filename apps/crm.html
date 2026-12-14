@@ -1622,6 +1622,18 @@ function bellFeed(){
   if(me.role==='agent'||me.role==='va'){items=items.filter(x=>x.assignee===meId);}
   else if(me.role==='marketing'){items=items.filter(x=>{const c=C(x.id);return x.assignee===meId||(c&&c.genBy===meId);});}
   else if(me.role==='manager'){const mp=myPipes();items=items.filter(x=>!x.pipe||mp.includes(x.pipe));}
+  /* A website form from someone already in the CRM makes a task, not a new contact. It
+     still belongs in the bell, for the person it was assigned to and for owners. */
+  S.tasks.forEach(t=>{
+    if(t.plan!=='web-lead'||t.done||!t.clientId||!t.createdAt||new Date(t.createdAt).getTime()<cutoff)return;
+    if(me.role!=='owner'&&t.agentId!==meId)return;
+    const c=C(t.clientId);if(!c||c.archived)return;
+    const src=(String(t.title||'').match(/\(([^)]*)\)\s*$/)||[])[1]||c.source||'Website';
+    const ex=items.find(x=>x.id===c.id);
+    if(ex){if(c.createdAt&&Math.abs(new Date(t.createdAt)-new Date(c.createdAt))<120000){ex.web=true;ex.source=src;ex.assignee=ex.assignee||t.agentId;return}
+      if((ex.ts||'')>=t.createdAt)return; items=items.filter(x=>x!==ex);}
+    items.push({id:c.id,name:c.name,source:src,assignee:t.agentId,ts:t.createdAt,pipe:null,web:true,again:!(c.createdAt&&Math.abs(new Date(t.createdAt)-new Date(c.createdAt))<120000)});
+  });
   items=items.sort((a,b)=>(b.ts||'').localeCompare(a.ts||'')).slice(0,40);
   /* Missed calls ride at the top of the bell \u2014 a caller is a hotter signal than a form fill. */
   let calls=[];
@@ -1629,7 +1641,7 @@ function bellFeed(){
   return calls.concat(items);
 }
 function bellPanelHtml(feed,seen){
-  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">missed calls + new leads</span></div>';
+  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">missed calls + new leads \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span></span></div>';
   if(!feed.length){h+='<div class="bempty">Nothing new \u2014 no missed calls or new leads.</div>';return h;}
   h+=feed.map(x=>{
     const un=(x.ts||'')>seen;const ag=U(x.assignee);
@@ -1637,13 +1649,47 @@ function bellPanelHtml(feed,seen){
       const open=x.id?"bellOpen('"+x.id+"')":"(function(){var p=document.getElementById('bellpanel');if(p)p.style.display='none';go('comms');})()";
       return '<div class="bitem'+(un?' unread':'')+'" onclick="'+open+'"><b>\u260e Missed call \u2014 '+esc(x.name)+'</b><small>'+fmtPhone(x.from)+(x.vm?' \u00b7 left a voicemail':'')+' \u00b7 '+(ag?esc(ag.name):'unassigned')+' \u00b7 '+callbackRelTime(x.ts)+' \u2014 no callback yet</small></div>';
     }
-    return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>'+(x.assignedNew?'\ud83d\udce5 Lead assigned \u2014 ':'')+esc(x.name)+'</b><small>'+esc(x.source||'lead')+' \u00b7 '+(x.assignedNew&&ag?'to '+esc(ag.name):'assigned to '+esc(ag?ag.name:'unassigned'))+' \u00b7 '+fdate(x.ts)+'</small></div>';
+    return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>'+(x.assignedNew?'\ud83d\udce5 Lead assigned \u2014 ':x.web?(x.again?'New website inquiry \u2014 ':'New lead submitted \u2014 '):'')+esc(x.name)+'</b><small>'+esc(x.source||'lead')+' \u00b7 '+(x.assignedNew&&ag?'to '+esc(ag.name):'assigned to '+esc(ag?ag.name:'unassigned'))+' \u00b7 '+fdate(x.ts)+'</small></div>';
   }).join('');
   return h;
+}
+/* A short two-note bell, made in the browser so there is no sound file to load. Browsers
+   only allow sound after the person has clicked somewhere on the page, which signing in
+   already does. */
+function bellSoundOn(){try{return localStorage.getItem('rl_bell_sound')!=='off'}catch(e){return true}}
+function bellSoundToggle(){try{localStorage.setItem('rl_bell_sound',bellSoundOn()?'off':'on')}catch(e){}
+  if(bellSoundOn())bellChime(true);const p=document.getElementById('bellpanel');if(p&&p.style.display==='block')p.innerHTML=bellPanelHtml(bellFeed(),bellLastSeen());}
+let _bellCtx=null,_bellTop=null,_bellWho=null;
+function bellChime(force){
+  if(!force&&!bellSoundOn())return;
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    _bellCtx=_bellCtx||new AC();const ctx=_bellCtx;if(ctx.state==='suspended')ctx.resume();
+    [[880,0],[1318.5,0.16]].forEach(n=>{
+      const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+n[1];
+      o.type='sine';o.frequency.value=n[0];
+      g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.28,t+0.015);g.gain.exponentialRampToValueAtTime(0.0001,t+0.9);
+      o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+0.95);
+    });
+  }catch(e){}
+}
+document.addEventListener('pointerdown',function(){try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){_bellCtx=_bellCtx||new AC();if(_bellCtx.state==='suspended')_bellCtx.resume()}}catch(e){}},{once:true});
+function bellAnnounce(feed){
+  const who=bellSeenKey(), top=feed.reduce((a,x)=>(x.ts||'')>a?(x.ts||''):a,'');
+  if(_bellWho!==who||_bellTop===null){_bellWho=who;_bellTop=top;return}   /* first look after signing in: no sound */
+  if(top<=_bellTop)return;
+  const fresh=feed.filter(x=>(x.ts||'')>_bellTop);_bellTop=top;
+  const x=fresh[0];if(!x)return;
+  bellChime();
+  const msg=x.hot?'Missed call: '+x.name:(x.assignedNew?'Lead assigned: ':x.again?'New website inquiry: ':'New lead submitted: ')+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':'');
+  try{const el=document.getElementById('toast');el.textContent='\ud83d\udd14 '+msg;el.style.display='block';el.style.cursor='pointer';
+    el.onclick=function(){el.style.display='none';el.onclick=null;el.style.cursor='';if(x.id)go('client',x.id)};
+    clearTimeout(el._t);el._t=setTimeout(()=>{el.style.display='none';el.onclick=null;el.style.cursor=''},9000)}catch(e){}
 }
 function renderBell(){
   const btn=document.getElementById('bellbtn');if(!btn)return;
   const feed=bellFeed();const seen=bellLastSeen();
+  try{bellAnnounce(feed)}catch(e){}
   const unread=feed.filter(x=>(x.ts||'')>seen).length;
   const badge=document.getElementById('bellbadge');
   if(badge){if(unread>0){badge.style.display='flex';badge.textContent=unread>99?'99+':String(unread);}else{badge.style.display='none';}}
