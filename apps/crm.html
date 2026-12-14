@@ -1641,7 +1641,7 @@ function bellFeed(){
   return calls.concat(items);
 }
 function bellPanelHtml(feed,seen){
-  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">missed calls + new leads \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span></span></div>';
+  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">missed calls + new leads \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span>'+(('Notification' in window)&&Notification.permission==='default'?' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellDesktopAsk()">turn on pop-up alerts</span>':'')+'</span></div>';
   if(!feed.length){h+='<div class="bempty">Nothing new \u2014 no missed calls or new leads.</div>';return h;}
   h+=feed.map(x=>{
     const un=(x.ts||'')>seen;const ag=U(x.assignee);
@@ -1676,15 +1676,44 @@ function bellChime(force){
 document.addEventListener('pointerdown',function(){try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){_bellCtx=_bellCtx||new AC();if(_bellCtx.state==='suspended')_bellCtx.resume()}}catch(e){}},{once:true});
 function bellAnnounce(feed){
   const who=bellSeenKey(), top=feed.reduce((a,x)=>(x.ts||'')>a?(x.ts||''):a,'');
-  if(_bellWho!==who||_bellTop===null){_bellWho=who;_bellTop=top;return}   /* first look after signing in: no sound */
+  if(_bellWho!==who||_bellTop===null){_bellWho=who;_bellTop=top;try{if(feed.some(x=>(x.ts||'')>bellLastSeen()))bellRingStart()}catch(e){}return}   /* first look after signing in: no pop-up, but unread items start the repeat ring */
   if(top<=_bellTop)return;
   const fresh=feed.filter(x=>(x.ts||'')>_bellTop);_bellTop=top;
   const x=fresh[0];if(!x)return;
-  bellChime();
+  bellChime();bellRingStart();
   const msg=x.hot?'Missed call: '+x.name:(x.assignedNew?'Lead assigned: ':x.again?'New website inquiry: ':'New lead submitted: ')+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':'');
   try{const el=document.getElementById('toast');el.textContent='\ud83d\udd14 '+msg;el.style.display='block';el.style.cursor='pointer';
     el.onclick=function(){el.style.display='none';el.onclick=null;el.style.cursor='';if(x.id)go('client',x.id)};
     clearTimeout(el._t);el._t=setTimeout(()=>{el.style.display='none';el.onclick=null;el.style.cursor=''},9000)}catch(e){}
+  bellDesktop(msg,x.id);
+}
+/* The bell keeps ringing every 20 seconds until someone opens it, so a lead is not missed
+   because nobody was looking at the screen. It also rings while the tab is in the background. */
+let _bellRing=null;
+function bellUnread(){const seen=bellLastSeen();return bellFeed().filter(x=>(x.ts||'')>seen).length}
+function bellRingStart(){
+  if(_bellRing)return;
+  _bellRing=setInterval(()=>{let n=0;try{n=me?bellUnread():0}catch(e){}
+    if(!n){bellRingStop();return}
+    bellChime();
+    try{if(!document.hasFocus())document.title='('+n+') New lead \u2014 Real Living CRM'}catch(e){}
+  },20000);
+}
+function bellRingStop(){if(_bellRing){clearInterval(_bellRing);_bellRing=null}try{if(/^\(\d+\) New lead/.test(document.title))document.title=_bellTitle}catch(e){}}
+const _bellTitle=document.title;
+window.addEventListener('focus',()=>{try{if(/^\(\d+\) New lead/.test(document.title))document.title=_bellTitle}catch(e){}});
+/* A system notification, so it shows over other windows while the CRM tab is open somewhere. */
+function bellDesktop(msg,id){
+  try{
+    if(!('Notification' in window)||Notification.permission!=='granted')return;
+    const n=new Notification('Real Living CRM',{body:msg,tag:'rl-bell',renotify:true,icon:'/realliving-portal/icons/icon-192.png'});
+    n.onclick=function(){try{window.focus();if(id)go('client',id)}catch(e){}n.close()};
+  }catch(e){}
+}
+function bellDesktopAsk(){
+  try{if(!('Notification' in window)){toast('This browser does not support pop-up alerts');return}
+    Notification.requestPermission().then(p=>{toast(p==='granted'?'Pop-up alerts are on for this device':'Pop-up alerts are blocked in this browser\u2019s settings');
+      const el=document.getElementById('bellpanel');if(el&&el.style.display==='block')el.innerHTML=bellPanelHtml(bellFeed(),bellLastSeen())})}catch(e){}
 }
 function renderBell(){
   const btn=document.getElementById('bellbtn');if(!btn)return;
@@ -1704,6 +1733,7 @@ function toggleBell(e){
   p.innerHTML=bellPanelHtml(bellFeed(),prevSeen);
   p.style.display='block';
   try{localStorage.setItem(bellSeenKey(),NOW().toISOString());}catch(e2){}
+  bellRingStop();
   const badge=document.getElementById('bellbadge');if(badge)badge.style.display='none';
 }
 function bellOpen(id){const p=document.getElementById('bellpanel');if(p)p.style.display='none';go('client',id);}
