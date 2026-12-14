@@ -546,6 +546,20 @@ select.tfilter{padding:7px 9px}
 .sc-anums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sc-anums b{display:block;font-size:19px}
 .sc-anums small{font-size:10.5px;color:var(--mut)}
+.sc-fu-goal{font-size:12.5px;color:var(--mut);margin-left:10px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.sc-fu-goal b{color:var(--ink);font-size:14px}
+.sc-fu-bar{display:inline-block;width:70px;height:6px;border-radius:99px;background:var(--panel2);overflow:hidden;margin-left:4px}
+.sc-fu-bar i{display:block;height:100%;background:var(--green);border-radius:99px}
+.sc-fu-tabs{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden}
+.sc-fu-tabs button{border:0;background:#fff;padding:6px 12px;font:600 12px var(--body);color:var(--mut);cursor:pointer}
+.sc-fu-tabs button.on{background:var(--ink);color:#fff}
+.sc-fu-tabs button span{opacity:.7;margin-left:4px}
+.sc-fu-people{display:flex;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);overflow-x:auto}
+.sc-fu-p{flex:none;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 11px;cursor:pointer;font-family:var(--body)}
+.sc-fu-p.on{border-color:var(--gold);background:var(--goldsoft)}
+.sc-fu-p b{display:block;font-size:12.5px;color:var(--ink)}
+.sc-fu-p small{font-size:11px;color:var(--mut)}
+@media(max-width:640px){.sc-fu-goal .sc-fu-bar{display:none}}
 .sc-fu-sum{font-size:12px;font-weight:600;margin-left:6px}
 .sc-fu-done{font-size:12px;color:var(--mut);margin-right:8px}
 .sc-fu-when{font-weight:400;color:var(--mut);margin-left:8px;font-size:11.5px}
@@ -1740,6 +1754,7 @@ function vAgentDay(){
 function vDash(){
   let h='';
   h+=vCallbacks();
+  if(me.role!=='marketing'){try{h+=vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
   const T=S.targets;
   if(me.role==='owner'){
     const scope=dashFilter==='ALL'?Object.keys(BIZ):[dashFilter];
@@ -6993,40 +7008,65 @@ function scFuLater(cid){
   c.sc=Object.assign({},c.sc||{},{snoozeUntil:new Date(Date.now()+3*864e5).toISOString()});
   save();refresh();toast(c.name+' comes back in 3 days');
 }
-function vScFollow(){
+/* Two views of the same queue. On the dashboard each person sees their own list with a
+   daily number to hit. On the Super Chat page owners and managers see the team, one chip
+   per person. The default tab is today's work; leads nobody ever contacted sit behind
+   their own tab so the daily list stays short. */
+let scFuTab='today';
+const SC_FU_DAILY=12;
+function scFuDone(who){
+  const today=NOW().toDateString(), ids={};
+  const add=t=>{if(/_out$/.test(t.kind)&&!t.bot&&t.clientId&&new Date(t.ts).toDateString()===today&&(!who||t.agentId===who))ids[t.clientId]=1};
+  S.touches.forEach(add);
+  const d=scDemo();Object.keys(d).forEach(k=>d[k].msgs.forEach(add));
+  return Object.keys(ids).length;
+}
+function vScFollow(home){
   const all=scFollowUps(), mgr=me.role!=='agent', mine=me.id==='admin'?realUid():me.id;
-  const who=mgr?scFuWho:mine;
-  const rows=all.filter(x=>!who||x.owner===who);
-  const today=NOW().toDateString();
-  const done=S.touches.filter(t=>/_out$/.test(t.kind)&&new Date(t.ts).toDateString()===today&&(!who||t.agentId===who)).length;
-  const cnt=k=>rows.filter(x=>x.kind===k).length;
-  let h='<div class="card" style="margin-top:14px;padding:0" id="sc-follow"><div class="sc-lhead"><b>'+(mgr&&!who?'Follow-ups for the team':(who===mine?'Your follow-ups':esc(U(who).name.split(' ')[0])+'’s follow-ups'))+'</b><span class="cnt">'+rows.length+'</span>'+
-    '<span class="sc-fu-sum">'+['reply','fresh','due','cold'].filter(k=>cnt(k)).map(k=>'<span style="color:'+SC_FU_KIND[k][1]+'">'+cnt(k)+' '+SC_FU_KIND[k][0].toLowerCase()+'</span>').join(' · ')+'</span>'+
-    '<span class="spacer" style="flex:1"></span><span class="sc-fu-done">'+done+' sent or called today</span>';
-  if(mgr){
-    const per={};all.forEach(x=>{per[x.owner]=(per[x.owner]||0)+1});
-    h+='<select class="sc-agent" onchange="scFuWho=this.value;scFuMore=false;go(\'superchat\')" title="Whose follow-ups to show"><option value="">Everyone</option>'+
-      Object.keys(per).sort((a,b)=>per[b]-per[a]).map(u=>'<option value="'+esc(u)+'"'+(who===u?' selected':'')+'>'+esc(u?U(u).name:'Unassigned')+' · '+per[u]+'</option>').join('')+'</select>';
-  }
+  const who=home?mine:(mgr?scFuWho:mine);
+  const isToday=x=>x.kind!=='cold';
+  const mineAll=all.filter(x=>!who||x.owner===who);
+  const todayRows=mineAll.filter(isToday), backRows=mineAll.filter(x=>!isToday(x));
+  if(home&&!todayRows.length&&!backRows.length&&!scFuDone(who))return '';
+  const tab=home?'today':scFuTab, rows=tab==='today'?todayRows:backRows;
+  const done=scFuDone(who), todo=Math.min(todayRows.length,SC_FU_DAILY), goal=todo+done;
+  const pct=goal?Math.round(100*done/goal):0;
+  const title=home?'Your follow-ups today':(mgr&&!who?'Follow-ups for the team':(who===mine?'Your follow-ups':esc(U(who).name.split(' ')[0])+'’s follow-ups'));
+  let h='<div class="card" style="margin-top:14px;padding:0" id="sc-follow"><div class="sc-lhead"><b>'+title+'</b>'+
+    '<span class="sc-fu-goal"><b>'+todo+'</b> to do · <b>'+done+'</b> done<span class="sc-fu-bar"><i style="width:'+pct+'%"></i></span></span>'+
+    '<span class="spacer" style="flex:1"></span>';
+  if(home)h+='<span class="sc-phone" onclick="go(\'superchat\')">'+(backRows.length?backRows.length+' older leads never contacted':'Open Super Chat')+'</span>';
+  else h+='<div class="sc-fu-tabs"><button class="'+(tab==='today'?'on':'')+'" onclick="scFuTab=\'today\';scFuMore=false;refresh()">Today <span>'+todayRows.length+'</span></button>'+
+    '<button class="'+(tab==='backlog'?'on':'')+'" onclick="scFuTab=\'backlog\';scFuMore=false;refresh()">Never contacted <span>'+backRows.length+'</span></button></div>';
   h+='</div>';
-  if(!rows.length)h+='<div class="empty" style="padding:22px">Nobody needs a follow-up right now.</div>';
-  const lim=scFuMore?60:8;
+  if(!home&&mgr){
+    const per={};all.forEach(x=>{const p=per[x.owner]=per[x.owner]||{t:0,b:0};if(isToday(x))p.t++;else p.b++});
+    S.users.forEach(u=>{if(u.role!=='marketing'&&!per[u.id]&&scFuDone(u.id))per[u.id]={t:0,b:0}});
+    const ids=Object.keys(per).sort((x,y)=>per[y].t-per[x].t||per[y].b-per[x].b);
+    h+='<div class="sc-fu-people"><button class="sc-fu-p'+(!who?' on':'')+'" onclick="scFuWho=\'\';scFuMore=false;refresh()"><b>Everyone</b><small>'+all.filter(isToday).length+' to do · '+scFuDone('')+' done</small></button>'+
+      ids.map(u=>'<button class="sc-fu-p'+(who===u?' on':'')+'" onclick="scFuWho=\''+esc(u)+'\';scFuMore=false;refresh()"><b>'+esc(u?U(u).name.split(' ')[0]:'Unassigned')+'</b><small>'+Math.min(per[u].t,SC_FU_DAILY)+' to do · '+(u?scFuDone(u):0)+' done'+(per[u].t>SC_FU_DAILY?' · '+(per[u].t-SC_FU_DAILY)+' more behind':'')+'</small></button>').join('')+'</div>';
+  }
+  if(!rows.length)h+='<div class="empty" style="padding:22px">'+(tab==='today'?(done?'All caught up for today.':'Nobody needs a follow-up right now.'):'No older leads waiting.')+'</div>';
+  const cap=tab==='today'?SC_FU_DAILY:60, lim=Math.min(cap,scFuMore?cap:(home?5:8));
   rows.slice(0,lim).forEach(x=>{
     const k=SC_FU_KIND[x.kind], a=x.st.agent?SC_AGENTS[x.st.agent]:null, stop=!!x.c.smsOptOut;
     const sug=stop?'Replied STOP. Call only.':(scDraft[x.c.id]||scSuggest(x.c,x.st,scMsgs(x.c.id))[0]||'');
+    const since=x.last?(NOW()-new Date(x.last.ts))/864e5:0;
     const when=x.kind==='reply'?'replied '+scFuAgo(x.age)+(x.age<1?'':' ago')
-      :x.kind==='due'?'last contact '+scFuAgo((NOW()-new Date(x.last.ts))/864e5)+((NOW()-new Date(x.last.ts))/864e5<1?'':' ago')
+      :x.kind==='due'?'last contact '+scFuAgo(since)+(since<1?'':' ago')
       :'came in '+(x.age>=999?'a while ago':scFuAgo(x.age)+(x.age<1?'':' ago'));
     h+='<div class="sc-item sc-fu" onclick="go(\'client\',\''+x.c.id+'\')">'+
       '<div style="flex:1;min-width:0"><div class="sc-iname">'+esc(x.c.name)+' <span class="sc-wait" style="color:'+k[1]+';border-color:'+k[1]+'">'+k[0]+'</span>'+
-        '<small class="sc-fu-when">'+when+(mgr&&!who?' · '+esc(x.owner?U(x.owner).name.split(' ')[0]:'Unassigned'):'')+(a?' · '+a.line:'')+'</small></div>'+
+        '<small class="sc-fu-when">'+when+(!home&&mgr&&!who?' · '+esc(x.owner?U(x.owner).name.split(' ')[0]:'Unassigned'):'')+(a?' · '+a.line:'')+'</small></div>'+
       '<div class="sc-isnip">'+(x.kind==='reply'&&x.last?'They said: “'+esc(String(x.last.body).slice(0,90))+'”':'Suggested: '+esc(String(sug).slice(0,120)))+'</div></div>'+
       '<div class="sc-fu-acts">'+(stop?'':'<button class="btn small" onclick="event.stopPropagation();scFuText(\''+x.c.id+'\')">Text</button>')+
         '<a class="btn ghost small" href="tel:'+esc(String(x.c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
         '<button class="btn ghost small" onclick="event.stopPropagation();scFuLater(\''+x.c.id+'\')" title="Hide for 3 days">Later</button></div></div>';
   });
-  if(rows.length>lim)h+='<div class="sc-fu-more" onclick="scFuMore=true;go(\'superchat\')">Show '+Math.min(60,rows.length)+' of '+rows.length+'</div>';
-  else if(scFuMore&&rows.length>8)h+='<div class="sc-fu-more" onclick="scFuMore=false;go(\'superchat\')">Show fewer</div>';
+  const shown=Math.min(rows.length,lim), max=Math.min(rows.length,cap);
+  if(max>shown)h+='<div class="sc-fu-more" onclick="scFuMore=true;refresh()">Show all '+max+(tab==='today'?' for today':'')+'</div>';
+  else if(scFuMore&&shown>(home?5:8))h+='<div class="sc-fu-more" onclick="scFuMore=false;refresh()">Show fewer</div>';
+  if(tab==='today'&&rows.length>cap&&shown>=cap)h+='<div class="sc-fu-more" style="cursor:default;font-weight:400">'+(rows.length-cap)+' more are waiting behind these and move up as the list is worked.</div>';
   return h+'</div>';
 }
 function vSuperChat(){
