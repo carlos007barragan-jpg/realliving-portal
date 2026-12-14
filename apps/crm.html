@@ -598,6 +598,29 @@ select.tfilter{padding:7px 9px}
 .nd-next{text-align:right;max-width:52%}.nd-next small{margin-top:4px}
 @media(max-width:900px){.nf-nums.nf-prop,.nf-close .nf-nums.nf-prop{grid-template-columns:1fr}.nf-items{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.nf-items{grid-template-columns:1fr}.nd-row{flex-direction:column;gap:6px}.nd-next{text-align:left;max-width:none}}
+#guest-sheet{position:fixed;inset:0;z-index:99999;background:var(--bg);overflow:auto;padding:28px 16px 60px}
+.gs-box{max-width:760px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:18px;padding:30px 34px}
+.gs-top{display:flex;gap:16px;justify-content:space-between;align-items:flex-start}
+.gs-box h1{font:600 30px var(--disp);margin:0 0 6px}.gs-box p{color:var(--mut);font-size:15px;margin:0;line-height:1.5}
+.gs-box h2{font:600 13px var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--gold2);margin:26px 0 10px}
+.gs-lang{display:flex;flex:none;border:1px solid var(--line2);border-radius:999px;overflow:hidden}
+.gs-lang button{border:0;background:#fff;padding:9px 16px;font:600 14px var(--body);color:var(--mut);cursor:pointer}
+.gs-lang button.on{background:var(--ink);color:#fff}
+.gs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.gs-grid.gs-3{grid-template-columns:repeat(3,minmax(0,1fr))}.gs-grid.gs-1{grid-template-columns:1fr}
+.gs-box label{display:block;font-size:14px;color:var(--ink);font-weight:500;text-transform:none;letter-spacing:0}
+.gs-box input:not([type=checkbox]),.gs-box select,.gs-box textarea{display:block;width:100%;margin-top:6px;padding:13px 14px;border:1.5px solid var(--line2);border-radius:11px;font:400 17px var(--body);background:#fff;color:var(--ink)}
+.gs-q{font-size:14px;font-weight:500;margin:4px 0 8px}
+.gs-checks{display:flex;flex-wrap:wrap;gap:10px 22px;margin-bottom:18px}
+.gs-box .gs-checks label,.gs-box label.gs-consent{display:flex;gap:10px;align-items:flex-start;font-weight:400;cursor:pointer}
+.gs-box input[type=checkbox]{width:22px;height:22px;flex:none;margin:0}
+.gs-box label.gs-consent{margin-top:6px;font-size:13.5px;color:var(--mut);line-height:1.5;font-weight:400}
+.gs-err{color:var(--red);font-size:14px;min-height:20px;margin-top:12px}
+.gs-send{width:100%;padding:16px;font-size:17px;margin-top:4px}
+.gs-exit{text-align:center;margin-top:18px;font-size:12px;color:var(--mut);cursor:pointer}
+.gs-done{text-align:center;padding:70px 34px}.gs-done p{font-size:18px;margin:8px 0 34px}
+.gs-tick{width:74px;height:74px;border-radius:50%;background:var(--green);color:#fff;font-size:38px;display:grid;place-items:center;margin:0 auto 20px}
+@media(max-width:640px){.gs-box{padding:22px 18px}.gs-top{flex-direction:column}.gs-grid,.gs-grid.gs-3{grid-template-columns:1fr}.gs-box h1{font-size:25px}}
 .sc-fu-goal{font-size:12.5px;color:var(--mut);margin-left:10px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .sc-fu-goal b{color:var(--ink);font-size:14px}
 .sc-fu-bar{display:inline-block;width:70px;height:6px;border-radius:99px;background:var(--panel2);overflow:hidden;margin-left:4px}
@@ -1916,7 +1939,7 @@ function vDash(){
   let h='';
   if(me.role!=='owner'){
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
   }
   const T=S.targets;
   if(me.role==='owner'){
@@ -1938,7 +1961,7 @@ function vDash(){
     if(dashTab!=='perf'){
     /* ===== TODAY — action board ===== */
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
     h+=vAttention();
     h+=vOwnerAssists();
     h+=vMyDesk();
@@ -3522,7 +3545,8 @@ function vClient(id){
     (c.spouseName?'<div class="kv">'+kv('Name',c.spouseName)+kv('Phone',c.spousePhone)+kv('Email',c.spouseEmail)+'</div>':'<div class="mut" style="font-size:12.5px">None on file — add via Edit.</div>')+'</div></div>';
   if(isOfBuyer(c,ds)){
     const o=c.ofb||{}, comp=ofbComplete(c);
-    h+='<div class="card" style="margin-top:14px"><div class="sect-head" style="margin-bottom:6px"><h2 style="font-size:17px">Owner Finance Buyer Intake</h2><span class="cnt">'+(comp.done?'<span style="color:#2e7d32;font-weight:600">Complete</span>':comp.pct+'% complete')+'</span><span class="spacer"></span><button class="btn '+(comp.done?'ghost ':'')+'small" onclick="mOfIntake(\''+c.id+'\')">'+(c.ofb?'Edit intake':'Fill intake')+'</button></div>'+
+    h+='<div class="card" style="margin-top:14px"><div class="sect-head" style="margin-bottom:6px"><h2 style="font-size:17px">Owner Finance Buyer Intake</h2><span class="cnt">'+(comp.done?'<span style="color:#2e7d32;font-weight:600">Complete</span>':comp.pct+'% complete')+'</span><span class="spacer"></span><button class="btn ghost small" style="margin-right:6px" onclick="guestCheckIn(\''+c.id+'\',null)">'+(c.guest&&c.guest.at?'Guest sheet again':'Guest sheet')+'</button><button class="btn '+(comp.done?'ghost ':'')+'small" onclick="mOfIntake(\''+c.id+'\')">'+(c.ofb?'Edit intake':'Fill intake')+'</button></div>'+
+      (c.guest&&c.guest.at?'<div class="mut" style="font-size:12px;margin-bottom:8px">Guest sheet filled out '+new Date(c.guest.at).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' in '+(c.guest.lang==='es'?'Spanish':'English')+(o.guestHomes?' \u00b7 liked: '+esc(o.guestHomes):'')+(o.guestNotes?' \u00b7 \u201c'+esc(o.guestNotes)+'\u201d':'')+'</div>':'')+
       (c.ofb
         ? '<div class="kv">'+
             kv('Language',c.lang==='es'?'Español':'English')+kv('Birthday',c.dob?fdate(c.dob):'')+
@@ -3650,7 +3674,7 @@ function vClient(id){
       (past?'<button class="btn ghost small" onclick="apptOutcome(\''+a.id+'\',\'showed\')">Showed</button>'+
             '<button class="btn ghost small" style="color:var(--red);border-color:var(--red)" onclick="apptOutcome(\''+a.id+'\',\'noshow\')">No-show</button>'+
             '<button class="btn ghost small" onclick="apptOutcome(\''+a.id+'\',\'resched\')">Rebook</button>'
-           :'<button class="btn ghost small" onclick="apptDone(\''+a.id+'\')">Done</button>')+
+           :(String(a.dt).slice(0,10)===gsDay()?'<button class="btn small" onclick="guestCheckIn(\''+id+'\',\''+a.id+'\')">'+(a.checkedInAt?'Open the sheet':'Check in')+'</button>':'')+'<button class="btn ghost small" onclick="apptDone(\''+a.id+'\')">Done</button>')+
       '<button class="btn ghost small" title="Cancel" onclick="rmAppt(\''+a.id+'\')">×</button></span></div>'}).join(''):'<div class="empty" style="padding:10px 0">None upcoming.</div>')+'</div>';
   h+='<div class="card"><div class="sect-head" style="margin-bottom:8px"><h2 style="font-size:17px">Deals</h2><span class="cnt">'+ds.length+'</span></div>'+
     (ds.length?ds.map(d=>{const p=PIPES[d.pipe];
@@ -6935,6 +6959,7 @@ function scSuggest(c,st,msgs){
   if(goal&&!goal.val)out.push(goal.ask);
   if(plan.follow&&plan.follow.due&&a==='sofia')out.unshift('Hi '+first+', just checking in. Did you get a chance to look at the homes on our site?');
   if(plan.follow&&plan.follow.due&&a==='max')out.unshift('Hi '+first+', following up on my last message. Still happy to talk whenever works for you.');
+  if(a==='sofia'&&!lastIsIn){sofiaSuggest(c,first).reverse().forEach(x=>out.unshift(x))}
   if(a==='nina'&&!lastIsIn){const ns=ninaSuggest(c,first);if(ns.length>=3)return ns;ns.slice().reverse().forEach(x=>out.unshift(x))}
   if(goal&&goal.val)out.push('Perfect, I will have the team confirm that with you shortly.');
   ['Is there anything else I can answer for you?','Would a quick call be easier?','Thanks, '+first+'. I will be in touch.'].forEach(x=>{if(out.length<3)out.push(x)});
@@ -7495,6 +7520,144 @@ function vNinaFile(c){
   }
   if(!n.fundedAt)h+='<div class="nf-out">'+link('ninaDead(\''+id+'\')','This deal is not going to work')+'<small> · hands the borrower to Leo for our wholesale deals</small></div>';
   return h+'</div>';
+}
+/* ---------- guest check-in and intake sheet ----------
+   At an office visit the agent checks the buyer in and hands them the screen. The sheet
+   covers the whole CRM so the guest sees nothing else, comes in English or Spanish, and
+   writes straight into the buyer intake on their profile. It leaves out the questions an
+   agent should ask in person (ID numbers, credit, past bankruptcies). Sofia reads the
+   answers afterwards and does not ask the same things again. */
+let GS=null;
+/* local calendar day, so an evening visit is still 'today' */
+function gsDay(d){d=d?new Date(d):NOW();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const GS_T={
+  en:{hi:'Welcome',sub:'Tell us a little about what you are looking for so we can show you the right homes. It takes about two minutes.',
+    you:'About you',name:'Your name',phone:'Cell phone',email:'Email',best:'Best time to reach you',bestO:['Morning','Afternoon','Evening','Any time'],
+    co:'Is someone buying with you? Their name',adults:'Adults in the home',kids:'Children',pets:'Pets',
+    home:'The home you want',beds:'Bedrooms',baths:'Bathrooms',areas:'Areas or neighborhoods you like',when:'When would you like to move?',whenO:['As soon as possible','In 1 to 3 months','In 3 to 6 months','Just looking for now'],
+    now:'Where do you live now?',nowO:['Renting','I own my home','Staying with family or friends'],rent:'What do you pay each month now?',
+    money:'Your budget',down:'How much do you have ready for a down payment?',monthly:'What monthly payment feels comfortable?',income:'Monthly household income (optional)',
+    docs:'How do you get paid?',docsO:['Pay stubs','Bank statements','Tax returns','Self-employed (1099)','Cash'],
+    liked:'Any homes on our website you liked?',notes:'Anything else we should know?',
+    consent:'I agree to receive calls and text messages from Real Living about homes at the number above. Message and data rates may apply. Reply STOP to opt out.',
+    send:'Send',need:'Please add your name and cell phone.',thanks:'Thank you!',back:'Please hand this back to ',staff:'Staff: back to the CRM',exit:'Staff exit',pick:'Choose'},
+  es:{hi:'Bienvenido',sub:'Cu\u00e9ntenos un poco sobre lo que busca para mostrarle las casas correctas. Toma unos dos minutos.',
+    you:'Sobre usted',name:'Su nombre',phone:'Celular',email:'Correo electr\u00f3nico',best:'Mejor hora para llamarle',bestO:['Ma\u00f1ana','Tarde','Noche','Cualquier hora'],
+    co:'\u00bfAlguien compra con usted? Su nombre',adults:'Adultos en casa',kids:'Ni\u00f1os',pets:'Mascotas',
+    home:'La casa que busca',beds:'Rec\u00e1maras',baths:'Ba\u00f1os',areas:'Zonas o vecindarios que le gustan',when:'\u00bfCu\u00e1ndo le gustar\u00eda mudarse?',whenO:['Lo antes posible','En 1 a 3 meses','En 3 a 6 meses','Solo estoy viendo'],
+    now:'\u00bfD\u00f3nde vive ahora?',nowO:['Rento','Soy due\u00f1o de mi casa','Vivo con familia o amigos'],rent:'\u00bfCu\u00e1nto paga al mes ahora?',
+    money:'Su presupuesto',down:'\u00bfCu\u00e1nto tiene listo para el enganche?',monthly:'\u00bfQu\u00e9 pago mensual le resulta c\u00f3modo?',income:'Ingreso mensual del hogar (opcional)',
+    docs:'\u00bfC\u00f3mo recibe su pago?',docsO:['Talones de pago','Estados de cuenta','Declaraci\u00f3n de impuestos','Trabajo por cuenta propia (1099)','Efectivo'],
+    liked:'\u00bfVio casas en nuestro sitio que le gustaron?',notes:'\u00bfAlgo m\u00e1s que debamos saber?',
+    consent:'Acepto recibir llamadas y mensajes de texto de Real Living sobre casas al n\u00famero indicado. Pueden aplicar tarifas de mensajes y datos. Responda STOP para cancelar.',
+    send:'Enviar',need:'Por favor escriba su nombre y celular.',thanks:'\u00a1Gracias!',back:'Por favor devuelva el dispositivo a ',staff:'Personal: volver al CRM',exit:'Salida del personal',pick:'Elija'}
+};
+/* option values are stored in English so the team reads one language on the profile */
+const GS_DOCS=['Pay stubs','Bank statements','Tax returns','1099 / self-employed','Cash + proof'];
+function guestCheckIn(cid,apptId){
+  const c=C(cid);if(!c)return;
+  const now=new Date().toISOString(), by=me.id==='admin'?realUid():me.id;
+  const a=apptId?S.appts.find(x=>x.id===apptId):null;
+  if(a&&!a.checkedInAt){a.checkedInAt=now;a.checkedInBy=by}
+  if(!(c.guest&&c.guest.inAt&&gsDay(c.guest.inAt)===gsDay()))logAct(null,cid,'Checked in at the office by '+(U(by).name||'the team')+'.');
+  c.guest=Object.assign({},c.guest||{},{inAt:now,inBy:by,apptId:apptId||null});
+  save();
+  GS={cid:cid,lang:c.lang==='es'?'es':'en',done:false,by:by,vals:{}};
+  guestRender();
+}
+function guestWalkIn(){
+  const name=(prompt('Guest\u2019s name')||'').trim();if(!name)return;
+  const phone=(prompt('Their cell phone')||'').trim();
+  const d=phone.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'');
+  let c=d.length===10?S.clients.find(x=>String(x.phone||'').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')===d):null;
+  if(!c){c={id:uid('c'),name:name,phone:phone,email:'',source:'Office walk-in',tags:[],createdAt:new Date().toISOString(),docs:[],interests:[],assignedTo:me.id==='admin'?realUid():me.id};
+    S.clients.push(c);logAct(null,c.id,'Walk-in added at the office.')}
+  guestCheckIn(c.id,null);
+}
+function guestKeep(){ /* hold what is typed across a language switch */
+  if(!GS)return;const v={};
+  document.querySelectorAll('#guest-sheet [data-k]').forEach(el=>{v[el.dataset.k]=el.type==='checkbox'?el.checked:el.value});
+  v.docs=[].slice.call(document.querySelectorAll('#guest-sheet input[name=gs-docs]:checked')).map(x=>x.value);
+  GS.vals=v;
+}
+function guestLang(l){guestKeep();GS.lang=l;guestRender()}
+function guestRender(){
+  if(!GS)return;const c=C(GS.cid), o=c.ofb||{}, T=GS_T[GS.lang], v=GS.vals||{};
+  let el=document.getElementById('guest-sheet');
+  if(!el){el=document.createElement('div');el.id='guest-sheet';document.body.appendChild(el)}
+  document.body.style.overflow='hidden';
+  const agent=((U(GS.by).name||'').split(' ')[0])||'the team';
+  if(GS.done){
+    el.innerHTML='<div class="gs-box gs-done"><div class="gs-tick">\u2713</div><h1>'+T.thanks+'</h1><p>'+T.back+esc(agent)+'.</p><button class="btn" onclick="guestClose(true)">'+T.staff+'</button></div>';
+    return;
+  }
+  const val=(k,d)=>esc(v[k]!==undefined?v[k]:(d||''));
+  const inp=(k,label,d,type,mode)=>'<label>'+label+'<input data-k="'+k+'"'+(type?' type="'+type+'"':'')+(mode?' inputmode="'+mode+'"':'')+' value="'+val(k,d)+'"></label>';
+  const sel=(k,label,opts,en,d)=>'<label>'+label+'<select data-k="'+k+'"><option value="">'+T.pick+'</option>'+opts.map((t,i)=>'<option value="'+esc(en[i])+'"'+((v[k]!==undefined?v[k]:(d||''))===en[i]?' selected':'')+'>'+t+'</option>').join('')+'</select></label>';
+  const docs=v.docs||(Array.isArray(o.incomeDocs)?o.incomeDocs:[]);
+  el.innerHTML='<div class="gs-box"><div class="gs-top"><div><h1>'+T.hi+(c.name?', '+esc(c.name.split(' ')[0]):'')+'</h1><p>'+T.sub+'</p></div>'+
+    '<div class="gs-lang"><button class="'+(GS.lang==='en'?'on':'')+'" onclick="guestLang(\'en\')">English</button><button class="'+(GS.lang==='es'?'on':'')+'" onclick="guestLang(\'es\')">Espa\u00f1ol</button></div></div>'+
+    '<h2>'+T.you+'</h2><div class="gs-grid">'+inp('name',T.name,c.name)+inp('phone',T.phone,c.phone,'tel')+inp('email',T.email,c.email,'email')+
+      sel('bestt',T.best,T.bestO,GS_T.en.bestO,o.bestt)+inp('co',T.co,c.spouseName)+'</div>'+
+    '<div class="gs-grid gs-3">'+inp('adults',T.adults,o.adults,'','numeric')+inp('kids',T.kids,o.kids,'','numeric')+inp('pets',T.pets,o.pets)+'</div>'+
+    '<h2>'+T.home+'</h2><div class="gs-grid gs-3">'+inp('beds',T.beds,o.beds,'','numeric')+inp('baths',T.baths,o.baths,'','numeric')+sel('timeline',T.when,T.whenO,GS_T.en.whenO,o.timeline)+'</div>'+
+    '<div class="gs-grid">'+inp('areas',T.areas,o.areas)+sel('now',T.now,T.nowO,GS_T.en.nowO,o.now)+'</div>'+
+    '<h2>'+T.money+'</h2><div class="gs-grid">'+inp('down',T.down,o.down,'','numeric')+inp('monthly',T.monthly,o.monthly,'','numeric')+inp('rent',T.rent,o.rent,'','numeric')+inp('income',T.income,o.income,'','numeric')+'</div>'+
+    '<div class="gs-q">'+T.docs+'</div><div class="gs-checks">'+T.docsO.map((t,i)=>'<label><input type="checkbox" name="gs-docs" value="'+esc(GS_DOCS[i])+'"'+(docs.indexOf(GS_DOCS[i])>-1?' checked':'')+'> '+t+'</label>').join('')+'</div>'+
+    '<div class="gs-grid gs-1">'+inp('liked',T.liked,o.guestHomes)+'<label>'+T.notes+'<textarea data-k="notes" rows="2">'+val('notes',o.guestNotes)+'</textarea></label></div>'+
+    '<label class="gs-consent"><input type="checkbox" data-k="consent"'+((v.consent!==undefined?v.consent:!!o.consent)?' checked':'')+'> <span>'+T.consent+'</span></label>'+
+    '<div class="gs-err" id="gs-err"></div><button class="btn gs-send" onclick="guestSubmit()">'+T.send+'</button>'+
+    '<div class="gs-exit" onclick="guestClose(false)">'+T.exit+'</div></div>';
+  el.scrollTop=0;
+}
+function guestSubmit(){
+  if(!GS)return;guestKeep();const v=GS.vals, c=C(GS.cid), T=GS_T[GS.lang];
+  const s=k=>String(v[k]||'').trim(), n=k=>s(k).replace(/[^0-9.]/g,'');
+  if(!s('name')||s('phone').replace(/\D/g,'').length<10){const e=document.getElementById('gs-err');if(e)e.textContent=T.need;return}
+  const now=new Date().toISOString();
+  if(!c.name||/^(guest|unknown)/i.test(c.name))c.name=s('name');
+  if(!c.phone)c.phone=s('phone'); if(!c.email&&s('email'))c.email=s('email');
+  if(!c.spouseName&&s('co'))c.spouseName=s('co');
+  c.lang=GS.lang;
+  const add={}, put=(k,val)=>{if(val!==''&&val!==undefined)add[k]=val};
+  put('bestt',s('bestt'));put('adults',n('adults'));put('kids',n('kids'));put('pets',s('pets'));
+  put('beds',s('beds'));put('baths',s('baths'));put('areas',s('areas'));put('timeline',s('timeline'));put('now',s('now'));
+  put('down',n('down'));put('monthly',n('monthly'));put('rent',n('rent'));put('income',n('income'));
+  if(v.docs&&v.docs.length)add.incomeDocs=v.docs;
+  put('guestHomes',s('liked'));put('guestNotes',s('notes'));
+  if(v.consent)add.consent=true;
+  c.ofb=Object.assign({},c.ofb||{},add,{updatedAt:now,updatedBy:GS.by});
+  c.guest=Object.assign({},c.guest||{},{at:now,lang:GS.lang});
+  logAct(null,c.id,'Guest intake sheet filled out at the office ('+(GS.lang==='es'?'Spanish':'English')+').'+(v.consent?' Text consent: YES, agreed on the guest sheet.':' Text consent: no, box left unticked on the guest sheet.'));
+  save();GS.done=true;guestRender();
+}
+function guestClose(done){
+  if(!GS)return;
+  if(!done&&!confirm('Close the guest sheet without saving?'))return;
+  const cid=GS.cid;GS=null;const el=document.getElementById('guest-sheet');if(el)el.remove();document.body.style.overflow='';
+  go('client',cid);if(done)toast('Guest sheet saved to the profile');
+}
+/* Today's office visits, with a check-in button on each and one for walk-ins. */
+function vGuestDesk(){
+  if(me.role==='marketing')return '';
+  const today=gsDay(), mid=me.id==='admin'?realUid():me.id, all=me.role==='owner'||me.role==='manager';
+  const list=S.appts.filter(a=>!a.done&&String(a.dt).slice(0,10)===today&&(all||a.agentId===mid)&&C(a.clientId)).sort((a,b)=>a.dt.localeCompare(b.dt));
+  let h='<div class="card" id="guest-desk" style="margin-bottom:14px"><div class="sc-head"><div style="flex:1"><div class="sc-title">Office visits today</div><div class="sc-sub">Check the guest in and hand them the screen for the intake sheet</div></div>'+
+    '<button class="btn ghost small" onclick="guestWalkIn()">Walk-in</button></div>';
+  if(!list.length)h+='<div class="sc-note" style="margin-top:10px">No visits on the calendar today.</div>';
+  list.forEach(a=>{const c=C(a.clientId), t=new Date(a.dt), sheet=c.guest&&c.guest.at&&gsDay(c.guest.at)===today;
+    h+='<div class="nd-row" style="cursor:default"><div class="nd-main" style="cursor:pointer" onclick="go(\'client\',\''+c.id+'\')"><b>'+esc(c.name)+'</b><small>'+t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+' \u00b7 '+esc(a.type||'Visit')+' \u00b7 with '+esc((U(a.agentId).name||'').split(' ')[0])+
+      (a.checkedInAt?' \u00b7 <span style="color:var(--green)">checked in '+new Date(a.checkedInAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+'</span>':'')+(sheet?' \u00b7 sheet done':'')+'</small></div>'+
+      '<button class="btn small'+(sheet?' ghost':'')+'" onclick="guestCheckIn(\''+c.id+'\',\''+a.id+'\')">'+(sheet?'Open sheet again':a.checkedInAt?'Open the sheet':'Check in')+'</button></div>'});
+  return h+'</div>';
+}
+/* After the visit Sofia follows up: first about the visit, then with new homes each week. */
+function sofiaSuggest(c,first){
+  const g=c.guest;if(!g||!g.at)return [];
+  if(S.appts.some(a=>a.clientId===c.id&&!a.done&&new Date(a.dt)>NOW()))return [];
+  const days=(NOW()-new Date(g.at))/864e5, area=(c.ofb&&c.ofb.areas)?' in '+c.ofb.areas:'';
+  if(days<7)return ['Hi '+first+', thank you for coming by the office. Did you see any homes on our website that you liked?'];
+  return ['Hi '+first+', we added new homes this week'+area+'. Want me to send you the ones that fit what you are looking for?'];
 }
 /* ---------- follow-up queue ----------
    One list per person of the leads that need a touch today, worked out from the calls and
