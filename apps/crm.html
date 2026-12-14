@@ -7127,7 +7127,7 @@ function ninaPhase(c){
   if(!m&&!n.sentLenderAt)return {k:'send',label:'Send to lender',who:'you',next:'Send the request to '+n.lender+' so they can pull the ARV.'};
   if(!m)return {k:'arv',label:'Waiting on ARV',who:'lender',next:'Waiting on '+n.lender+' for the ARV. Enter the numbers below when it comes back.'};
   if(!n.termsOk)return {k:'approve',label:'Needs terms approval',who:'you',next:(n.opt?'':'Pick one of the two options. Then ')+ninaWho()+' approves the terms.'};
-  if(!n.sentTermsAt)return {k:'terms',label:'Send the terms',who:'you',next:'Terms are approved. Open the term sheet and send it to the borrower.'};
+  if(!n.sentTermsAt)return {k:'terms',label:'Send the terms',who:'you',next:'Terms are approved. Generate the term sheet and send it to the borrower.'};
   if(!n.acceptedAt)return {k:'accept',label:'Waiting on borrower',who:'borrower',next:'The borrower has the terms. Nina follows up for a call until they answer.'};
   const left=NINA_ITEMS.filter(i=>!(n.items||{})[i[0]]).length;
   if(!n.closeDate||left)return {k:'title',label:'Getting to closing',who:'nina',next:((n.closeDate?'':'Set the closing date. ')+(left?left+' closing item'+(left>1?'s':'')+' still to collect.':'')).trim()};
@@ -7236,12 +7236,26 @@ function ninaDead(cid){
   save();refresh();toast('Closed out. Leo takes it from here');
 }
 /* The borrower's one-page term sheet, ASAP branded. Only the term box: nothing from the
-   lender's own sheet, and the lender is not named. Opens only after terms are approved. */
+   lender's own sheet, and the lender is not named. Available only after terms are
+   approved. The preview and the PDF are both drawn from ninaSheetData. */
+function ninaSheetData(c){
+  const n=c.nina||{}, m=ninaMath(n);if(!m||!n.termsOk)return null;
+  const o=m.opts.find(x=>x.k===n.opt)||m.opts[0], r=v=>money(Math.round(v));
+  return {name:c.name||'',entity:n.entity||'',addr:n.addr||'',
+    date:NOW().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}),contact:'asaplendinggroup.com \u00b7 (844) 753-2727',
+    groups:[['The deal',[['Purchase price',r(n.price)],['Rehab budget',r(n.rehab||0)],['After-repair value (ARV)',r(n.arv)]]],
+      ['The loan',[['Loan amount',r(m.loan)],['Interest rate',o.rate+'% interest-only'],['Term','6 months'],['Monthly interest payment',r(o.mo)]]],
+      ['Due at closing',[['Your cash toward purchase and rehab',r(m.gap)],['Lender origination, '+o.pts+' points',r(o.orig)],['Lender admin fee','$750'],['ASAP Lending broker fee, '+m.tier+' points of purchase price',r(m.brk)]]]],
+    total:['Estimated cash to close',r(o.cash)],
+    fine:['Title and closing costs are separate. The title company quotes them once it has the file.',
+      'ASAP Lending LLC is an independent broker. It arranges business-purpose financing through its lending partners and does not make the lending decision. Its broker fee is shown above.',
+      'This is an estimate, not a commitment to lend. Final terms come from the lender after title and underwriting.'],
+    file:'ASAP Lending Term Sheet - '+String(c.name||'Borrower').replace(/[^\w .-]/g,'').trim()+'.pdf'};
+}
 function ninaSheetHtml(c){
-  const n=c.nina||{}, m=ninaMath(n);if(!m||!n.termsOk)return '';
-  const o=m.opts.find(x=>x.k===n.opt)||m.opts[0];
-  const row=(a,b,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td>'+a+'</td><td>'+b+'</td></tr>';
-  return '<!doctype html><html><head><meta charset="utf-8"><title>Term sheet – '+esc(c.name)+'</title><style>'+
+  const d=ninaSheetData(c);if(!d)return '';
+  const row=(a,b,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td>'+esc(a)+'</td><td>'+esc(b)+'</td></tr>';
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Term sheet \u2013 '+esc(d.name)+'</title><style>'+
     '*{box-sizing:border-box}body{font:15px/1.5 Helvetica,Arial,sans-serif;color:#111;margin:0;padding:40px;background:#f3f3f3}'+
     '.sheet{max-width:720px;margin:0 auto;background:#fff;padding:44px 48px;border-top:6px solid #c8102e}'+
     '.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #ddd;padding-bottom:16px}'+
@@ -7251,21 +7265,69 @@ function ninaSheetHtml(c){
     'tr.h td{background:#111;color:#fff;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:600}tr.t td{background:#faf0f1;font-size:17px;border-bottom:0}'+
     '.fine{font-size:11.5px;color:#555;margin-top:18px}.fine p{margin:0 0 8px}.btn{margin:0 auto 18px;display:block;max-width:720px;text-align:right}.btn button{font:600 13px Helvetica,Arial,sans-serif;padding:9px 16px;background:#111;color:#fff;border:0;border-radius:6px;cursor:pointer}'+
     '@media print{body{background:#fff;padding:0}.btn{display:none}.sheet{padding:24px 8px}}</style></head><body>'+
-    '<div class="btn"><button onclick="print()">Print or save as PDF</button></div><div class="sheet">'+
-    '<div class="top"><div class="logo">AS<b>A</b>P<small>LENDING</small></div><div>'+NOW().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+'<br>asaplendinggroup.com · (844) 753-2727</div></div>'+
-    '<h1>Loan term sheet</h1><div class="who">Prepared for '+esc(c.name)+(n.entity?', '+esc(n.entity):'')+(n.addr?'<br>'+esc(n.addr):'')+'</div><table>'+
-    row('The deal','','h')+row('Purchase price',money(n.price))+row('Rehab budget',money(n.rehab||0))+row('After-repair value (ARV)',money(n.arv))+
-    row('The loan','','h')+row('Loan amount',money(Math.round(m.loan)))+row('Interest rate',o.rate+'% interest-only')+row('Term','6 months')+row('Monthly interest payment',money(Math.round(o.mo)))+
-    row('Due at closing','','h')+row('Your cash toward purchase and rehab',money(Math.round(m.gap)))+row('Lender origination, '+o.pts+' points',money(Math.round(o.orig)))+row('Lender admin fee','$750')+
-    row('ASAP Lending broker fee, '+m.tier+' points of purchase price',money(Math.round(m.brk)))+row('Estimated cash to close',money(Math.round(o.cash)),'t')+'</table>'+
-    '<div class="fine"><p>Title and closing costs are separate. The title company quotes them once it has the file.</p>'+
-    '<p>ASAP Lending LLC is an independent broker. It arranges business-purpose financing through its lending partners and does not make the lending decision. Its broker fee is shown above.</p>'+
-    '<p>This is an estimate, not a commitment to lend. Final terms come from the lender after title and underwriting.</p></div></div></body></html>';
+    '<div class="btn"><button onclick="print()">Print</button></div><div class="sheet">'+
+    '<div class="top"><div class="logo">AS<b>A</b>P<small>LENDING</small></div><div>'+esc(d.date)+'<br>'+esc(d.contact)+'</div></div>'+
+    '<h1>Loan term sheet</h1><div class="who">Prepared for '+esc(d.name)+(d.entity?', '+esc(d.entity):'')+(d.addr?'<br>'+esc(d.addr):'')+'</div><table>'+
+    d.groups.map(g=>row(g[0],'','h')+g[1].map(x=>row(x[0],x[1])).join('')).join('')+row(d.total[0],d.total[1],'t')+'</table>'+
+    '<div class="fine">'+d.fine.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div></div></body></html>';
 }
 function ninaSheet(cid){
   const c=C(cid), html=c?ninaSheetHtml(c):'';if(!html){toast('Terms need approval first');return}
-  const w=window.open('','_blank');if(!w){toast('Allow pop-ups to open the term sheet');return}
+  const w=window.open('','_blank');if(!w){toast('Allow pop-ups to preview the term sheet');return}
   w.document.write(html);w.document.close();
+}
+/* Generates the term sheet as a real PDF file and downloads it, ready to attach. */
+function ninaPdfLib(){
+  return new Promise((res,rej)=>{
+    if(window.jspdf&&window.jspdf.jsPDF)return res(window.jspdf.jsPDF);
+    const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+    s.onload=()=>window.jspdf&&window.jspdf.jsPDF?res(window.jspdf.jsPDF):rej(new Error('pdf library'));s.onerror=()=>rej(new Error('pdf library'));
+    document.head.appendChild(s);
+  });
+}
+function ninaPdfDraw(J,d){
+  const doc=new J({unit:'pt',format:'letter'}), L=54, R=558, W=R-L;let y=0;
+  doc.setFillColor(200,16,46);doc.rect(0,0,612,8,'F');
+  doc.setFont('helvetica','normal');doc.setFontSize(25);doc.setCharSpace(3.4);
+  let x=L;[['AS',0],['A',1],['P',0]].forEach(p=>{doc.setTextColor(p[1]?200:17,p[1]?16:17,p[1]?46:17);doc.text(p[0],x,74);x+=doc.getTextWidth(p[0])+3.4*p[0].length});
+  doc.setFontSize(7.5);doc.setCharSpace(2.6);doc.setTextColor(102);doc.text('LENDING',L,88);
+  doc.setCharSpace(0);doc.setFontSize(9);doc.setTextColor(85);doc.text(d.date,R,74,{align:'right'});doc.text(d.contact,R,87,{align:'right'});
+  doc.setDrawColor(215);doc.setLineWidth(.7);doc.line(L,102,R,102);
+  doc.setTextColor(17);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('Loan term sheet',L,134);
+  doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor(68);
+  doc.text('Prepared for '+d.name+(d.entity?', '+d.entity:''),L,153);y=153;
+  if(d.addr){y+=15;doc.text(d.addr,L,y)}
+  y+=20;const top=y, RH=25;
+  d.groups.forEach(g=>{
+    doc.setFillColor(17);doc.rect(L,y,W,21,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setCharSpace(1);
+    doc.text(g[0].toUpperCase(),L+12,y+13.5);doc.setCharSpace(0);y+=21;
+    g[1].forEach(r=>{doc.setTextColor(17);doc.setFont('helvetica','normal');doc.setFontSize(10.5);doc.text(r[0],L+12,y+16);
+      doc.setFont('helvetica','bold');doc.text(r[1],R-12,y+16,{align:'right'});y+=RH;doc.setDrawColor(226);doc.setLineWidth(.6);doc.line(L,y,R,y)});
+  });
+  doc.setFillColor(250,240,241);doc.rect(L,y,W,32,'F');doc.setTextColor(17);doc.setFontSize(13);
+  doc.setFont('helvetica','normal');doc.text(d.total[0],L+12,y+21);doc.setFont('helvetica','bold');doc.text(d.total[1],R-12,y+21,{align:'right'});y+=32;
+  doc.setDrawColor(17);doc.setLineWidth(1.2);doc.rect(L,top,W,y-top);
+  y+=22;doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(85);
+  d.fine.forEach(t=>{const lines=doc.splitTextToSize(t,W);doc.text(lines,L,y);y+=lines.length*11.5+5});
+  return doc;
+}
+function ninaPdf(cid){
+  const c=C(cid), d=c?ninaSheetData(c):null;if(!d){toast('Terms need approval first');return}
+  toast('Generating the term sheet\u2026');
+  ninaPdfLib().then(J=>{ninaPdfDraw(J,d).save(d.file);
+    c.nina=Object.assign({},c.nina,{sheetAt:new Date().toISOString()});logAct(null,cid,'ASAP file: term sheet generated.');save();refresh();
+    toast('Term sheet downloaded: '+d.file);
+  }).catch(()=>{toast('Could not build the PDF. Opening the print view instead');ninaSheet(cid)});
+}
+/* Opens an email draft to the borrower in the sender's own mail app; they attach the PDF. */
+function ninaMailBorrower(cid){
+  const c=C(cid);if(!c||!c.email||!ninaSheetData(c))return;
+  const first=(c.name||'').split(' ')[0]||'there', n=c.nina||{}, a=document.createElement('a');
+  const body=['Hi '+first+',','','Your ARV review is back and your term sheet is attached'+(n.addr?' for '+n.addr:'')+'.','',
+    'It shows the loan amount, the rate, and the estimated cash to close. Title and closing costs are separate.','',
+    'When is a good time for a call to go over it?','','Thank you,',(U(ninaBy()).name||'ASAP Lending'),'ASAP Lending','(844) 753-2727'].join('\n');
+  a.href='mailto:'+String(c.email).replace(/[^\w.@+-]/g,'')+'?subject='+encodeURIComponent('Your ASAP Lending term sheet'+(n.addr?': '+n.addr:''))+'&body='+encodeURIComponent(body);
+  a.click();toast('Email draft opened. Attach the term sheet PDF before sending');
 }
 /* Stage-aware suggestions for Nina once the file is past the first questions. */
 function ninaSuggest(c,first){
@@ -7358,7 +7420,9 @@ function vNinaFile(c){
   }
   if(n.termsOk){
     h+='<div class="nf-close"><div class="nf-ch">To the borrower and on to closing</div><div class="nf-acts">'+
-      '<button class="btn small" onclick="ninaSheet(\''+id+'\')">Open the term sheet</button>'+
+      '<button class="btn small" onclick="ninaPdf(\''+id+'\')">Generate term sheet</button>'+
+      '<button class="btn ghost small" onclick="ninaSheet(\''+id+'\')">Preview</button>'+
+      (c.email?'<button class="btn ghost small" onclick="ninaMailBorrower(\''+id+'\')">Email the borrower</button>':'')+
       '<button class="btn ghost small" onclick="ninaMark(\''+id+'\',\'sentTermsAt\')">'+(n.sentTermsAt?'Sent '+ninaDay(n.sentTermsAt)+' · undo':'Mark sent to borrower')+'</button>'+
       (n.sentTermsAt?'<button class="btn ghost small" onclick="ninaMark(\''+id+'\',\'acceptedAt\')">'+(n.acceptedAt?'Accepted '+ninaDay(n.acceptedAt)+' · undo':'Borrower accepted')+'</button>':'')+'</div>';
     if(n.acceptedAt){
