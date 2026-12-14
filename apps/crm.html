@@ -203,6 +203,11 @@ tr.rowlink:hover td{background:var(--goldsoft)}
 .pipetabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .pipetab{border:1px solid var(--line2);background:#fff;color:#6E6555;border-radius:20px;padding:7px 15px;font-size:13px;font-weight:400}
 .pipetab.on{color:#2A2210;background:linear-gradient(180deg,var(--goldhi),#C29B4B);border-color:transparent;font-weight:500}
+.dtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:2px 0 18px}
+.dtab{border:none;background:none;font-family:var(--disp);font-size:16px;color:#6E6555;padding:9px 2px;margin-right:24px;position:relative;font-weight:450;letter-spacing:-.01em}
+.dtab.on{color:var(--ink);font-weight:550}
+.dtab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2.5px;background:linear-gradient(90deg,var(--gold),var(--goldhi));border-radius:2px}
+.dtab-c{font-family:var(--body);font-size:11px;background:var(--gold);color:#2A2210;border-radius:10px;padding:1px 7px;margin-left:5px;vertical-align:2px;font-weight:500}
 #board{display:flex;gap:12px;overflow-x:auto;padding-bottom:14px;align-items:flex-start}
 .col{min-width:236px;width:236px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;flex:none}
 .col.dragover{border-color:var(--gold)}
@@ -1549,7 +1554,7 @@ function renderNav(){
   }).join('');
 }
 /* ================= SHELL ================= *//* ================= SHELL ================= *//* ================= SHELL ================= */
-let page='dash', propTab='avail', propCat='', profFull=false, histFull=false, dormView=false, pageArg=null, pipeSel=null, bizSel=null, boardFilter='', dashFilter='ALL', scAg='ALL', scDays=7, velPipe='h2m_dispo', repTab='perf', trendRange='M', profTab='all', taskFull=false, calMode='month', calOff=0, calWOff=0, calBiz='ALL', setTab='general', fuDone=false, commKind='ALL';
+let page='dash', propTab='avail', propCat='', profFull=false, histFull=false, dormView=false, pageArg=null, pipeSel=null, bizSel=null, boardFilter='', dashFilter='ALL', dashTab='today', scAg='ALL', scDays=7, velPipe='h2m_dispo', repTab='perf', trendRange='M', profTab='all', taskFull=false, calMode='month', calOff=0, calWOff=0, calBiz='ALL', setTab='general', fuDone=false, commKind='ALL';
 function refresh(){go(page,pageArg)}
 function bellSeenKey(){return 'rl_bell_'+(me.id==='admin'?realUid():me.id);}
 function bellLastSeen(){try{return localStorage.getItem(bellSeenKey())||'1970-01-01T00:00:00.000Z';}catch(e){return '1970-01-01T00:00:00.000Z';}}
@@ -1751,17 +1756,68 @@ function vAgentDay(){
   }
   return h+'</div>';
 }
+/* My desk — the owner's OWN book: their active deals and their personal leads, kept apart
+   from the team aggregate so they don't get lost. */
+function vMyDesk(){
+  const mid=me.id==='admin'?realUid():me.id;
+  const myDeals=S.deals.filter(d=>d.agentId===mid&&!isFinal(d)&&!isLost(d)&&!isArchived(d))
+    .sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  const myLeads=S.clients.filter(c=>!c.archived&&!isDormant(c)&&(c.genBy===mid||onLead(c,mid))&&!S.deals.some(d=>d.clientId===c.id));
+  const n=myDeals.length+myLeads.length;
+  let h='<div class="card" style="margin-top:16px"><div class="sect-head" style="margin-bottom:8px"><h2 style="font-size:18px">My desk</h2><span class="cnt">your own leads &amp; deals · '+n+'</span></div>';
+  if(!n){return h+'<div class="allclear"><span class="sdot g"></span>Nothing on your personal desk right now.</div></div>';}
+  h+=myDeals.slice(0,6).map(d=>{const c=d.clientId?C(d.clientId):null;
+    return '<div class="kpirow"><span class="lab" style="flex:1"><span style="cursor:pointer;color:var(--gold2)" onclick="openDeal(\''+d.id+'\')">'+esc(dealTitle(d))+'</span><small>'+esc(PIPES[d.pipe].name)+' · '+esc(PIPES[d.pipe].stages[d.stage]||'')+'</small></span>'+
+    (c&&c.phone?'<button class="btn call small" onclick="browserCall(\''+c.id+'\')">Call</button>':'')+'</div>';}).join('');
+  h+=myLeads.slice(0,4).map(c=>'<div class="kpirow"><span class="lab" style="flex:1"><span style="cursor:pointer;color:var(--gold2)" onclick="go(\'client\',\''+c.id+'\')">'+esc(c.name)+'</span> <span class="mut" style="font-size:11.5px">· your lead</span><small>'+esc(c.source||'lead')+' · '+(c.phone?esc(fmtPhone(c.phone)):'no number')+'</small></span>'+
+    (c.phone?'<button class="btn call small" onclick="browserCall(\''+c.id+'\')">Call</button>':'')+'</div>').join('');
+  return h+'</div>';
+}
+/* Agents need you — deals an agent has flagged for the owner's input. Shows only when the
+   queue is non-empty, so a clear desk stays clear. */
+function vOwnerAssists(){
+  const flagged=S.deals.filter(d=>d.ownerFlag&&!isLost(d)&&!isArchived(d))
+    .sort((a,b)=>String((b.ownerFlag&&b.ownerFlag.at)||'').localeCompare(String((a.ownerFlag&&a.ownerFlag.at)||'')));
+  if(!flagged.length)return '';
+  let h='<div class="card" style="margin-top:16px;border-left:3px solid var(--gold)"><div style="display:flex;align-items:center;gap:9px;margin-bottom:6px"><span style="font-size:11px;background:var(--gold);color:#2A2210;border-radius:10px;padding:2px 9px;font-weight:500">Agents need you</span><span class="mut" style="font-size:12.5px">'+flagged.length+' blocked on your call</span></div>';
+  h+=flagged.slice(0,8).map(d=>{const by=U((d.ownerFlag&&d.ownerFlag.by)||'');
+    return '<div class="kpirow"><span class="lab" style="flex:1"><b>'+esc((by.name||'Agent').split(' ')[0])+'</b> — '+esc((d.ownerFlag&&d.ownerFlag.note)||'needs your input')+
+    '<small>'+esc(dealTitle(d))+' · '+esc(PIPES[d.pipe].name)+(d.ownerFlag&&d.ownerFlag.at?' · '+fdate(d.ownerFlag.at):'')+'</small></span>'+
+    '<button class="btn small" onclick="openDeal(\''+d.id+'\')">Open</button>'+
+    '<button class="btn ghost small" onclick="clearOwnerFlag(\''+d.id+'\')">Resolve</button></div>';}).join('');
+  return h+'</div>';
+}
+function flagForOwner(id){
+  const d=D(id); if(!d)return;
+  modal('<h2>Flag this deal for the owner</h2><div class="mut" style="font-size:13px;margin-bottom:10px">This shows up on the owner dashboard under <b>Agents need you</b>. Say what you need.</div>'+
+    '<textarea id="of-note" rows="3" placeholder="e.g. Need your OK to drop the price to $144,500"></textarea>'+
+    '<div class="mrow" style="margin-top:14px"><button class="btn ghost" onclick="closeAll()">Cancel</button><button class="btn" onclick="doFlagForOwner(\''+id+'\')">Flag for owner</button></div>');
+}
+function doFlagForOwner(id){
+  const d=D(id); if(!d)return;
+  const el=document.getElementById('of-note');const note=((el&&el.value)||'').trim().slice(0,200);
+  d.ownerFlag={by:realUid(),at:new Date().toISOString(),note:note};
+  logAct(d.id,d.clientId,'Flagged for owner'+(note?': '+note:'')+'.');
+  save();closeAll();toast('Sent to the owner’s dashboard');
+}
+function clearOwnerFlag(id){
+  const d=D(id); if(!d)return;
+  delete d.ownerFlag;
+  save(); if(page==='dash'){go('dash')} else {closeAll();toast('Cleared')}
+}
 function vDash(){
   let h='';
-  h+=vCallbacks();
-  if(me.role!=='marketing'){try{h+=vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+  if(me.role!=='owner'){
+    h+=vCallbacks();
+    if(me.role!=='marketing'){try{h+=vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+  }
   const T=S.targets;
   if(me.role==='owner'){
     const scope=dashFilter==='ALL'?Object.keys(BIZ):[dashFilter];
     const scopePipes=Object.keys(PIPES).filter(p=>scope.includes(PIPES[p].biz));
     const moName=NOW().toLocaleDateString('en-US',{month:'short',year:'numeric'});
     h+='<div class="dash-head" style="align-items:flex-start"><div><h2 class="disp">'+(me.id==='admin'?'Owner':me.role.charAt(0).toUpperCase()+me.role.slice(1))+' Dashboard</h2>'+
-      '<select class="subsel" onchange="dashFilter=this.value;go(\'dash\')"><option value="ALL"'+(dashFilter==='ALL'?' selected':'')+'>All verticals</option>'+
+      '<select class="subsel" onchange="dashFilter=this.value;go(\'dash\')"><option value="ALL"'+(dashFilter==='ALL'?' selected':'')+'>All businesses</option>'+
       Object.keys(BIZ).map(b=>'<option value="'+b+'"'+(dashFilter===b?' selected':'')+'>'+BIZ[b]+'</option>').join('')+'</select></div>'+
       '<span class="spacer" style="flex:1"></span>'+
       '<button class="btn small" onclick="mAddClient()">+ Contact</button>'+
@@ -1769,9 +1825,17 @@ function vDash(){
       '<button class="btn small" onclick="mAddAppt()">+ Appointment</button>'+
       '<button class="btn ghost small" onclick="mLogTouch(null,\'call\')">Log call</button>'+
       '<span class="pill">'+moName+'</span></div>';
-    /* 1 — needs attention */
+    const _assistN=S.deals.filter(d=>d.ownerFlag&&!isLost(d)&&!isArchived(d)).length;
+    h+='<div class="dtabs"><button class="dtab'+(dashTab!=='perf'?' on':'')+'" onclick="dashTab=\'today\';go(\'dash\')">Today'+(_assistN?' <span class="dtab-c">'+_assistN+'</span>':'')+'</button>'+
+      '<button class="dtab'+(dashTab==='perf'?' on':'')+'" onclick="dashTab=\'perf\';go(\'dash\')">Performance</button></div>';
+    if(dashTab!=='perf'){
+    /* ===== TODAY — action board ===== */
+    h+=vCallbacks();
+    if(me.role!=='marketing'){try{h+=vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
     h+=vAttention();
-    /* 2 — the six numbers, manus card style */
+    h+=vOwnerAssists();
+    h+=vMyDesk();
+    /* four numbers that drive an owner's day */
     const closedIn=(mOff,pipes)=>S.deals.filter(d=>pipes.includes(d.pipe)&&!isCost(d.pipe)&&isFinal(d)&&closedDate(d)).reduce((a,d)=>{
       const t=new Date(closedDate(d)),n=NOW(),ref=new Date(n.getFullYear(),n.getMonth()+mOff,1),nxt=new Date(n.getFullYear(),n.getMonth()+mOff+1,1);
       return (t>=ref&&t<nxt)?a+(d.revenue||0):a;},0);
@@ -1782,43 +1846,36 @@ function vDash(){
     const appts7=upcomingAppts(null,7).length;
     const closedMoN=S.deals.filter(d=>scopePipes.includes(d.pipe)&&!isCost(d.pipe)&&isFinal(d)&&closedDate(d)&&inThisMonth(closedDate(d))).length;
     const inMotion=actDeals.filter(d=>d.stage>=PIPES[d.pipe].stages.length-2).length;
-    const activeProps=ownedProps().length;
-    const yv=ytdByBiz();
-    const vshort={ASAP:'ASAP',H2M:'H2M',RL:'RL Team',TC:'TC'};
     const delta=(v,suf)=>v>0?'<span class="delta up">↗ +'+v+(suf||'')+'</span>':(v<0?'<span class="delta dn">↘ '+v+(suf||'')+'</span>':'<span class="delta z">±0</span>');
-    const ICO={cal:'M8 3v3M16 3v3M4 8h16M5 5h14v15H5z',chk:'M20 6L9 17l-5-5',brf:'M4 8h16v11H4zM9 8V6a3 3 0 016 0v2',bld:'M3 21h18M5 21V8l7-5 7 5v13M9 21v-5h6v5',dol:'M12 3v18M16 6.5c-.8-1-2.2-1.6-4-1.6-2.2 0-4 1.1-4 2.7s1.6 2.3 4 2.9 4 1.3 4 2.9-1.8 2.7-4 2.7c-1.8 0-3.2-.6-4-1.6',grd:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'};
+    const ICO={cal:'M8 3v3M16 3v3M4 8h16M5 5h14v15H5z',chk:'M20 6L9 17l-5-5',brf:'M4 8h16v11H4zM9 8V6a3 3 0 016 0v2',dol:'M12 3v18M16 6.5c-.8-1-2.2-1.6-4-1.6-2.2 0-4 1.1-4 2.7s1.6 2.3 4 2.9 4 1.3 4 2.9-1.8 2.7-4 2.7c-1.8 0-3.2-.6-4-1.6'};
     const kpi=(ico,dl,big,sub,click)=>'<div class="card mini'+(click?' click" onclick="'+click:'')+'"><div class="kpi-top"><span class="icobox"><svg viewBox="0 0 24 24"><path d="'+ico+'"/></svg></span>'+dl+'</div><div class="big">'+big+'</div><div class="sub">'+sub+'</div></div>';
-    h+='<div class="grid sect" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr));margin-top:18px">'+
-      kpi(ICO.cal,'',appts7,'Appointments · next 7 days')+
+    h+='<div class="grid sect" style="grid-template-columns:repeat(auto-fit,minmax(185px,1fr));margin-top:18px">'+
+      kpi(ICO.dol,delta(revD,'%'),money(revMTD),'Revenue (MTD) · pace '+money(Math.round(revMTD/Math.max(1,NOW().getDate())*new Date(NOW().getFullYear(),NOW().getMonth()+1,0).getDate())))+
       kpi(ICO.chk,delta(inMotion),closedMoN,'Closings this month · '+inMotion+' at the table')+
       kpi(ICO.brf,delta(newDeals),actDeals.length,'Active deals · '+newDeals+' opened this month')+
-      kpi(ICO.bld,'',activeProps,'Owned properties → (available + under contract + rehab)',"go('props')")+
-      kpi(ICO.dol,delta(revD,'%'),money(revMTD),'Revenue generated (MTD) · pace '+money(Math.round(revMTD/Math.max(1,NOW().getDate())*new Date(NOW().getFullYear(),NOW().getMonth()+1,0).getDate())))+
-      '<div class="card mini"><div class="kpi-top"><span class="icobox"><svg viewBox="0 0 24 24"><path d="'+ICO.grd+'"/></svg></span></div><div class="eyebrow" style="margin-bottom:5px">Deals closed by vertical · YTD</div>'+
-        Object.keys(BIZ).map(b=>'<div class="sub" style="display:flex;justify-content:space-between;margin-top:3px"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px;background:'+BIZCOLOR[b]+'"></i>'+vshort[b]+'</span><b style="color:var(--ink);font-weight:500">'+yv[b].n+'</b></div>').join('')+'</div></div>';
-    /* 2b — cross-sell radar */
-    h+='<div class="sect">'+vRadar(4)+'</div>';
-    /* 3 — today: calendar + closings stacked left, appointments breathing right */
+      kpi(ICO.cal,'',appts7,'Appointments · next 7 days')+'</div>';
+    /* today: calendar + closings stacked left, appointments breathing right */
     h+='<div class="grid sect" style="grid-template-columns:340px 1fr;align-items:start"><div style="display:grid;gap:14px">'+vMiniCal()+vClosingTimeline(null)+'</div>'+vApptList(null)+'</div>';
-    /* 4 — vertical cards with inset boxes */
-    const r=revByBiz();
-    h+='<div class="grid cards4 sect">'+Object.keys(BIZ).map(b=>{
-      const pipes=BIZPIPESALL(b);
-      const closedMo=S.deals.filter(d=>pipes.includes(d.pipe)&&!isCost(d.pipe)&&isFinal(d)&&closedDate(d)&&inThisMonth(closedDate(d)));
-      return '<div class="card click" onclick="go(\'biz\',\''+b+'\')"><div class="vhead"><span class="icobox"><svg viewBox="0 0 24 24"><path d="'+BIZICON[b]+'"/></svg></span><span class="t">'+BIZ[b]+'<small>'+r[b].openN+' active deals</small></span></div>'+
-      '<div class="insets"><div class="inset"><div class="n">'+closedMo.length+'</div><div class="l">Closed</div></div>'+
-      '<div class="inset"><div class="n">'+money(closedMo.reduce((a,d)=>a+(d.revenue||0),0))+'</div><div class="l">Revenue</div></div></div></div>'}).join('')+'</div>';
-    /* 5 — revenue by vertical (bars) + deal distribution (donut) */
-    const y=yv;
-    const donutSegs=scope.map(b=>({label:BIZ[b],color:BIZCOLOR[b],val:r[b].openN,
-      tip:tipDeals(BIZ[b]+' — in the pipeline',S.deals.filter(dd=>BIZPIPESALL(b).includes(dd.pipe)&&!isCost(dd.pipe)&&!isFinal(dd)),'Open pipeline')}));
-    h+='<div class="two sect"><div class="card"><div class="sect-head" style="margin-bottom:2px"><h2 style="font-size:19px">Revenue by Vertical</h2><span class="cnt">closed YTD</span></div>'+
-      barChartV(scope.map(b=>vshort[b]),scope.map(b=>y[b].total),scope.map(b=>BIZCOLOR[b]),v=>'$'+Math.round(v/1000)+'K',
-        scope.map(b=>tipDeals(BIZ[b]+' — closed YTD',S.deals.filter(dd=>BIZPIPESALL(b).includes(dd.pipe)&&!isCost(dd.pipe)&&isFinal(dd)&&closedDate(dd)&&inThisYear(closedDate(dd))))))+'</div>'+
-      '<div class="card"><div class="sect-head" style="margin-bottom:10px"><h2 style="font-size:19px">Deal Distribution</h2><span class="cnt">active deals</span></div>'+
-      '<div class="donutwrap">'+svgDonut(donutSegs)+
-      '<div class="dlegend">'+scope.map(b=>'<div><i style="background:'+BIZCOLOR[b]+'"></i>'+BIZ[b]+' — <b>'+r[b].openN+'</b></div>').join('')+'</div></div></div></div>';
-    /* 6 — revenue trend with daily / weekly / monthly / yearly views */
+    } else {
+    /* ===== PERFORMANCE — money & trends ===== */
+    const GROUPS=[
+      {label:'ASAP Lending',short:'ASAP',pipes:['asap'],biz:'ASAP',nav:'ASAP',sel:'',color:'#3B6C86'},
+      {label:'H2M',short:'H2M',pipes:['h2m_acq','h2m_dispo'],biz:'H2M',nav:'H2M',sel:'',color:'#A5742B'},
+      {label:'Owner Finance',short:'Owner Fin.',pipes:['h2m_of','h2m_of_sell'],biz:'H2M',nav:'H2M',sel:'h2m_of',color:'#B08A36'},
+      {label:'Real Living Licensed',short:'Real Living',pipes:['rl_buy','rl_list'],biz:'RL',nav:'RL',sel:'',color:'#557F3F'},
+      {label:'Transaction Coord.',short:'TC',pipes:['tc'],biz:'TC',nav:'TC',sel:'',color:'#6E6555'}
+    ].filter(g=>dashFilter==='ALL'||g.biz===dashFilter);
+    const gStat=g=>{const ds=S.deals.filter(d=>g.pipes.includes(d.pipe)&&!isCost(d.pipe));
+      const cm=ds.filter(d=>isFinal(d)&&closedDate(d)&&inThisMonth(closedDate(d)));
+      return {openN:ds.filter(d=>!isFinal(d)&&!isLost(d)&&!isArchived(d)).length,closedN:cm.length,closedRev:cm.reduce((a,d)=>a+(d.revenue||0),0),ytd:ds.filter(d=>isFinal(d)&&closedDate(d)&&inThisYear(closedDate(d))).reduce((a,d)=>a+(d.revenue||0),0)};};
+    h+='<div class="sect"><div class="sect-head"><h2>By business</h2><span class="cnt">open deals · closed this month</span></div><div class="grid cards4">'+
+      GROUPS.map(g=>{const s=gStat(g);const click=g.sel?"pipeSel='"+g.sel+"';go('biz','"+g.nav+"')":"go('biz','"+g.nav+"')";
+        return '<div class="card click" onclick="'+click+'"><div class="vhead"><span style="width:30px;height:30px;border-radius:8px;flex:none;display:inline-block;background:'+g.color+'"></span><span class="t">'+esc(g.label)+'<small>'+s.openN+' active deals</small></span></div>'+
+        '<div class="insets"><div class="inset"><div class="n">'+s.closedN+'</div><div class="l">Closed</div></div>'+
+        '<div class="inset"><div class="n">'+(hideMoney()?'—':money(s.closedRev))+'</div><div class="l">Revenue</div></div></div></div>';}).join('')+'</div></div>';
+    h+='<div class="sect"><div class="card"><div class="sect-head" style="margin-bottom:2px"><h2 style="font-size:19px">Revenue by business</h2><span class="cnt">closed YTD'+(dashFilter==='ALL'?'':' · '+BIZ[dashFilter])+'</span></div>'+
+      barChartV(GROUPS.map(g=>g.short),GROUPS.map(g=>gStat(g).ytd),GROUPS.map(g=>g.color),v=>'$'+Math.round(v/1000)+'K',GROUPS.map(g=>esc(g.label)+' — closed YTD'))+'</div></div>';
+    /* revenue trend with daily / weekly / monthly / yearly views */
     const closedInWin=(a,b)=>S.deals.filter(dd=>scopePipes.includes(dd.pipe)&&!isCost(dd.pipe)&&isFinal(dd)&&closedDate(dd)&&new Date(closedDate(dd))>=a&&new Date(closedDate(dd))<b);
     const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     const short=t=>names[t.getMonth()]+' '+t.getDate();
@@ -1844,6 +1901,8 @@ function vDash(){
     h+='<div class="sect"><div class="card"><div class="sect-head" style="margin-bottom:6px"><h2 style="font-size:19px">Revenue Trend</h2><span class="cnt">'+tDesc+(dashFilter==='ALL'?'':' · '+BIZ[dashFilter])+'</span><span class="spacer"></span>'+
       rangeBtn('D','Daily')+rangeBtn('W','Weekly')+rangeBtn('M','Monthly')+rangeBtn('Y','Yearly')+'</div>'+
       lineChart(tLabels,[{name:'Revenue',color:'#B08A36',vals:tVals,tips:tTips}],v=>v>=1000?'$'+Math.round(v/1000)+'K':'$'+Math.round(v))+'</div></div>';
+    /* cross-sell radar */
+    h+='<div class="sect">'+vRadar(4)+'</div>';
     /* Owner money-out view — what the business has paid the team in commissions this year */
     const paid={};let paidTot=0;
     S.deals.filter(d=>isWon(d)&&closedDate(d)&&inThisYear(closedDate(d))&&!isCost(d.pipe)).forEach(d=>{const ap=agentPay(d);paid[d.agentId]=(paid[d.agentId]||0)+ap;paidTot+=ap;});
@@ -1852,6 +1911,7 @@ function vDash(){
       (paidRows.length?'<div style="overflow:auto"><table style="width:100%"><tr><th style="text-align:left">Team member</th><th style="text-align:right">Commission paid</th></tr>'+
         paidRows.map(aid=>'<tr><td>'+esc((U(aid)||{name:'\u2014'}).name)+'</td><td class="money" style="text-align:right">'+money(paid[aid])+'</td></tr>').join('')+'</table></div>':'<div class="empty">No commissions paid out yet this year.</div>')+
       '</div></div>';
+    }
   }
   if(me.role==='manager'){
     const pipes=myPipes();let open=0,openN=0,closedN=0,closed=0;
@@ -5274,7 +5334,9 @@ function openDeal(id){
     h+='<label>Linked transactions (same property)</label>'+lk.map(x=>'<div class="deal-row" onclick="openDeal(\''+x.id+'\')"><div class="a">'+esc(PIPES[x.pipe].name)+'<small>'+PIPES[x.pipe].stages[x.stage]+(hideMoney()||isCost(x.pipe)?'':' · '+money(x.revenue))+'</small></div></div>').join('');
   }
   if(edit){
-    h+='<div style="display:flex;gap:10px;margin-top:20px"><button class="btn" onclick="saveDeal(\''+d.id+'\')">Save changes</button><button class="btn danger" onclick="rmDeal(\''+d.id+'\')">Delete deal</button></div>';
+    h+='<div style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap"><button class="btn" onclick="saveDeal(\''+d.id+'\')">Save changes</button>'+
+      (d.ownerFlag?'<button class="btn ghost" onclick="clearOwnerFlag(\''+d.id+'\')">✓ Flagged for owner — clear</button>':'<button class="btn ghost" onclick="flagForOwner(\''+d.id+'\')">🚩 Flag for owner</button>')+
+      '<button class="btn danger" onclick="rmDeal(\''+d.id+'\')">Delete deal</button></div>';
   } else {
     h+='<div class="mut" style="font-size:12px;margin-top:16px">Read-only — this deal belongs to '+esc(U(d.agentId).name)+'.</div>';
   }
