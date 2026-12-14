@@ -6226,6 +6226,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='li-pa
    save() stamps changed rows; the engine pushes them and pulls
    teammates' changes every 15s. Newest row wins per record. */
 const SYNC_COLS=['clients','deals','properties','acts','appts','touches','users','tasks','smartlists'];
+/* Collections the client actually consumes = SYNC_COLS plus presence/sessions (handled in
+   applyRemote). Everything else in `records` — above all voicelog, which grows by thousands of
+   rows a day and is written server-side — is downloaded and then discarded by applyRemote. The
+   full pull (and the 15s live re-pull) used to drag ALL of it over the wire, so load time and
+   memory grew with call volume until views stopped rendering on phones. Pull only what we use. */
+const PULL_COLS=SYNC_COLS.concat(['presence','sessions']);
 let _snap={},_del={},_pushQ={},_lastPull='1970-01-01T00:00:00Z',_syncTimer=null,_pushing=false;
 function snapKey(o){return JSON.stringify(o)}
 /* Deletions are EXPLICIT. Only a real remove (rmProp, rmDeal, rmUser, rmList,
@@ -6400,7 +6406,7 @@ async function pullAll(first){
        Ranges are disjoint and ordered, so order of arrival doesn't matter and nothing repeats;
        a short page means the end, so we stop. */
     { const PAGE=1000, CONC=first?6:2; let waveBase=0, done=false;
-      const mk=(from)=>{ let pq=sb.from('records').select('*').order('collection',{ascending:true}).order('id',{ascending:true}).range(from,from+PAGE-1); if(!first)pq=pq.gt('updated_at',_lastPull); return pq; };
+      const mk=(from)=>{ let pq=sb.from('records').select('*').in('collection',PULL_COLS).order('collection',{ascending:true}).order('id',{ascending:true}).range(from,from+PAGE-1); if(!first)pq=pq.gt('updated_at',_lastPull); return pq; };
       while(!done){
         const reqs=[]; for(let k=0;k<CONC;k++)reqs.push(mk((waveBase+k)*PAGE));
         const pages=await Promise.all(reqs);
