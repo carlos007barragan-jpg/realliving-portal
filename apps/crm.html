@@ -576,6 +576,28 @@ select.tfilter{padding:7px 9px}
 .nf-foot small{font-size:11.5px;color:var(--mut)}
 @media(max-width:900px){.nf-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.nf-nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.nf-steps,.nf-opts,.nf-sum{grid-template-columns:1fr}.nf-foot{flex-direction:column;align-items:stretch}}
+.nf-next{margin-top:12px;padding:9px 12px;border-radius:9px;background:var(--panel2);font-size:13px;line-height:1.45}
+.nf-next.hot{background:var(--goldsoft)}
+.nf-sub{display:block;margin-top:4px}
+.nf-told{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;padding:10px 0 2px;border-top:1px solid var(--line);font-size:12.5px}
+.nf-told small{flex-basis:100%;font-size:11px;color:var(--mut)}
+.nf-nums.nf-prop{grid-template-columns:2fr 1.4fr 1fr}
+.nf-nums.nf-prop label:last-child{grid-column:auto;max-width:none}
+.nf-nums+.nf-nums{border-top:0;padding-top:10px}
+.nf-close{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.nf-ch{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}
+.nf-acts{display:flex;flex-wrap:wrap;gap:8px}
+.nf-close .nf-nums{border-top:0}
+.nf-close .nf-nums.nf-prop{grid-template-columns:1fr 2fr}
+.nf-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 14px;margin-top:10px;font-size:12.5px}
+.nf-items label{display:flex;gap:7px;align-items:center;cursor:pointer}
+.nf-out{margin-top:12px;font-size:12px}.nf-out small{color:var(--mut)}
+.nd-row{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;padding:11px 0;border-top:1px solid var(--line);cursor:pointer}
+.nd-row:first-of-type{margin-top:10px}
+.nd-main b{display:block;font-size:14px}.nd-main small,.nd-next small{display:block;font-size:12px;color:var(--mut);line-height:1.4}
+.nd-next{text-align:right;max-width:52%}.nd-next small{margin-top:4px}
+@media(max-width:900px){.nf-nums.nf-prop,.nf-close .nf-nums.nf-prop{grid-template-columns:1fr}.nf-items{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.nf-items{grid-template-columns:1fr}.nd-row{flex-direction:column;gap:6px}.nd-next{text-align:left;max-width:none}}
 .sc-fu-goal{font-size:12.5px;color:var(--mut);margin-left:10px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .sc-fu-goal b{color:var(--ink);font-size:14px}
 .sc-fu-bar{display:inline-block;width:70px;height:6px;border-radius:99px;background:var(--panel2);overflow:hidden;margin-left:4px}
@@ -1834,7 +1856,7 @@ function vDash(){
   let h='';
   if(me.role!=='owner'){
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
   }
   const T=S.targets;
   if(me.role==='owner'){
@@ -1856,7 +1878,7 @@ function vDash(){
     if(dashTab!=='perf'){
     /* ===== TODAY — action board ===== */
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
     h+=vAttention();
     h+=vOwnerAssists();
     h+=vMyDesk();
@@ -6743,8 +6765,8 @@ const SC_PLAYBOOKS={
       {k:'photos',label:'Photos',ask:'Can you send photos of the property here?',qk:/photos/i},
       {k:'call',label:'Call to review terms',ask:'When is a good time for a call to go over your terms?',qk:/good time|call to go over/i,goal:true}
     ],
-    rules:['Sends the thank-you and promises the ARV within 48 hours.','Never sends a file to a lender herself. She emails Carlos, Laylani and Paul and waits for the pick.','Never quotes terms until Carlos and Laylani approve the term sheet.','The lender allows 65% of the after-repair value. Anything above that is the borrower’s cash.','Runs on email until ASAP Lending has its own text line.'],
-    handoff:'When the ARV and terms are back, Nina drafts the term sheet and sends it to Carlos and Laylani to approve.',
+    rules:['Sends the thank-you and promises the ARV within 48 hours.','Never sends a file to a lender herself. She emails Carlos, Laylani and Paul and waits for the pick.','Never quotes terms until Carlos, Laylani or Paul approves the term sheet.','The lender allows 65% of the after-repair value. Anything above that is the borrower’s cash.','Runs on email until ASAP Lending has its own text line.'],
+    handoff:'When the ARV and terms are back, Nina drafts the term sheet for Carlos, Laylani or Paul to approve.',
     handoffTitle:'Review terms with borrower',
     cadence:[1,2,4],cadenceNote:'After funding: a check-in every 30 days on the flip, the listing and the next deal.'
   },
@@ -6853,7 +6875,7 @@ function scSuggest(c,st,msgs){
   if(goal&&!goal.val)out.push(goal.ask);
   if(plan.follow&&plan.follow.due&&a==='sofia')out.unshift('Hi '+first+', just checking in. Did you get a chance to look at the homes on our site?');
   if(plan.follow&&plan.follow.due&&a==='max')out.unshift('Hi '+first+', following up on my last message. Still happy to talk whenever works for you.');
-  if(a==='nina'&&c.nina&&c.nina.termsOk&&goal&&!goal.val)out.unshift('Hi '+first+', your ARV review is back and your terms are ready. When is a good time for a call today to go over them?');
+  if(a==='nina'&&!lastIsIn){const ns=ninaSuggest(c,first);if(ns.length>=3)return ns;ns.slice().reverse().forEach(x=>out.unshift(x))}
   if(goal&&goal.val)out.push('Perfect, I will have the team confirm that with you shortly.');
   ['Is there anything else I can answer for you?','Would a quick call be easier?','Thanks, '+first+'. I will be in touch.'].forEach(x=>{if(out.length<3)out.push(x)});
   return out.slice(0,3);
@@ -7074,7 +7096,6 @@ function scConsentSet(cid){
 const NINA_OPT=[{k:'o1',rate:18,pts:0,name:'Low cash at closing'},{k:'o2',rate:11,pts:4,name:'Low monthly payment'}];
 const NINA_TIERS=[[2.5,'First loan, 2.5 points'],[1.5,'Second loan, 1.5 points'],[1,'Third or later, 1 point']];
 function ninaLenders(){const l=(S.targets&&S.targets.lenders)||[];return l.length?l:['1912 Capital']}
-function ninaCanDecide(){return me.role==='owner'||me.role==='manager'}
 function ninaMath(n){
   const price=+n.price||0, rehab=+n.rehab||0, arv=+n.arv||0, asis=+n.asis||0, tier=+n.tier||2.5;
   if(!price||!arv)return null;
@@ -7083,59 +7104,272 @@ function ninaMath(n){
   return {loan:loan,gap:gap,brk:brk,tier:tier,ratio:(price+rehab)/arv*100,
     opts:NINA_OPT.map(o=>{const mo=loan*o.rate/100/12, orig=loan*o.pts/100;return {k:o.k,name:o.name,rate:o.rate,pts:o.pts,mo:mo,orig:orig,cash:gap+orig+750+brk}})};
 }
+/* Who decides on an ASAP file: the owners plus anyone listed in S.targets.asapDeciders
+   (Paul by default). They pick the lender, approve terms and mark a loan funded. */
+function ninaDeciders(){const extra=(S.targets&&S.targets.asapDeciders)||['u3'];return S.users.filter(u=>u.role==='owner'||extra.includes(u.id))}
+function ninaCanDecide(){return me.id==='admin'||me.role==='owner'||ninaDeciders().some(u=>u.id===me.id)}
+function ninaWho(){const n=ninaDeciders().map(u=>(u.name||'').split(' ')[0]).filter(Boolean);return n.length>1?n.slice(0,-1).join(', ')+' or '+n[n.length-1]:(n[0]||'An owner')}
+function ninaBy(){return me.id==='admin'?realUid():me.id}
+function ninaDay(s){if(!s)return '';const d=new Date(String(s).length<=10?s+'T12:00:00':s);return isNaN(d)?'':d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}
+const NINA_ITEMS=[['entity','LLC name and EIN'],['docs','Entity documents'],['id','Photo ID'],['contract','Signed purchase contract'],['insurance','Insurance binder'],['title','Title company has the file']];
+/* The ARV was promised within 48 hours of the application. */
+function ninaClock(c){
+  const n=c.nina||{};if(ninaMath(n)||n.deadAt||n.fundedAt||!c.createdAt)return null;
+  const due=new Date(new Date(c.createdAt).getTime()+48*36e5);
+  return {due:due,late:NOW()>due,hrs:Math.round((due-NOW())/36e5)};
+}
+/* Where the file stands and who it is waiting on: 'you' = a decider, 'lender', 'borrower', 'nina'. */
+function ninaPhase(c){
+  const n=c.nina||{}, m=ninaMath(n);
+  if(n.deadAt)return {k:'dead',label:'Closed out',who:'',next:'This file was closed out'+(n.deadWhy?' ('+n.deadWhy+')':'')+'. Leo now sends this borrower our wholesale deals.'};
+  if(n.fundedAt)return {k:'funded',label:'Funded',who:'nina',next:'Funded '+ninaDay(n.fundedAt)+'. Nina checks in every 30 days on the flip, the listing and the next deal.'};
+  if(!n.lender)return {k:'lender',label:'Needs a lender',who:'you',next:ninaWho()+' picks the lender for this file.'};
+  if(!m&&!n.sentLenderAt)return {k:'send',label:'Send to lender',who:'you',next:'Send the request to '+n.lender+' so they can pull the ARV.'};
+  if(!m)return {k:'arv',label:'Waiting on ARV',who:'lender',next:'Waiting on '+n.lender+' for the ARV. Enter the numbers below when it comes back.'};
+  if(!n.termsOk)return {k:'approve',label:'Needs terms approval',who:'you',next:(n.opt?'':'Pick one of the two options. Then ')+ninaWho()+' approves the terms.'};
+  if(!n.sentTermsAt)return {k:'terms',label:'Send the terms',who:'you',next:'Terms are approved. Open the term sheet and send it to the borrower.'};
+  if(!n.acceptedAt)return {k:'accept',label:'Waiting on borrower',who:'borrower',next:'The borrower has the terms. Nina follows up for a call until they answer.'};
+  const left=NINA_ITEMS.filter(i=>!(n.items||{})[i[0]]).length;
+  if(!n.closeDate||left)return {k:'title',label:'Getting to closing',who:'nina',next:((n.closeDate?'':'Set the closing date. ')+(left?left+' closing item'+(left>1?'s':'')+' still to collect.':'')).trim()};
+  return {k:'close',label:'Closing '+ninaDay(n.closeDate),who:'you',next:'Everything is in. Mark it funded on closing day.'};
+}
+/* Keeps the ASAP pipeline in step with the file. A deal is opened when the lender is
+   picked, and it only ever moves forward: Underwriting, Term Sheet, Approved, Funded. */
+function ninaSync(c){
+  const n=c.nina||{};if(!n.lender||n.deadAt)return;
+  const m=ninaMath(n), want=n.fundedAt?5:n.termsOk?4:m?3:2, now=new Date().toISOString();
+  let d=n.dealId?S.deals.find(x=>x.id===n.dealId):null;
+  if(!d)d=S.deals.find(x=>x.pipe==='asap'&&x.clientId===c.id&&!isFinal(x))||null;
+  if(!d){
+    d={id:uid('d'),clientId:c.id,pipe:'asap',type:PIPES.asap.types[0],stage:1,agentId:ninaBy(),propertyId:null,hist:[{s:1,at:now}],
+      propInterest:n.addr||'',budget:0,down:0,closeDate:n.closeDate||'',titleOffice:n.title||'',revenue:0,createdAt:now};
+    S.deals.push(d);logAct(d.id,c.id,'Deal opened in ASAP Lending from Nina’s loan file.');
+  }
+  if(n.dealId!==d.id)c.nina=Object.assign({},c.nina,{dealId:d.id});
+  if(m&&n.termsOk)d.revenue=Math.round(m.brk);
+  if(n.addr)d.propInterest=n.addr;
+  if(n.closeDate)d.closeDate=n.closeDate;
+  if(n.title)d.titleOffice=n.title;
+  if(want>d.stage&&!isLost(d)&&!isArchived(d))moveStage(d,Math.min(want,PIPES.asap.stages.length-1),true);
+}
 function ninaSet(cid,key,val){
-  const c=C(cid);if(!c)return;const n=Object.assign({},c.nina||{});
-  if(['price','rehab','arv','asis'].includes(key))val=parseFloat(String(val).replace(/[^0-9.]/g,''))||0;
-  if(key==='tier')val=parseFloat(val)||2.5;
+  const c=C(cid);if(!c)return;const n=Object.assign({},c.nina||{}), nums=['price','rehab','arv','asis'];
+  if(nums.includes(key))val=parseFloat(String(val).replace(/[^0-9.]/g,''))||0;
+  else if(key==='tier')val=parseFloat(val)||2.5;
+  else val=String(val||'').trim();
   if(n[key]===val)return;
   n[key]=val;
   /* changing any number takes the approval back off */
-  if(['price','rehab','arv','asis','tier','opt'].includes(key)&&n.termsOk){n.termsOk=false;n.termsAt=null;n.termsBy=null}
-  c.nina=n;save();refresh();
+  if(nums.concat(['tier','opt']).includes(key)&&n.termsOk){n.termsOk=false;n.termsAt=null;n.termsBy=null;n.sentTermsAt=null;n.acceptedAt=null}
+  c.nina=n;ninaSync(c);save();refresh();
 }
 function ninaLender(cid,val){
   if(!ninaCanDecide())return;const c=C(cid);if(!c)return;
   if(val==='__add'){const name=(prompt('Lender name')||'').trim();if(!name){refresh();return}
-    const l=ninaLenders();if(!l.includes(name)){S.targets=Object.assign({},S.targets||{},{lenders:l.concat([name])})}val=name}
-  c.nina=Object.assign({},c.nina||{},{lender:val||null,lenderBy:val?(me.id==='admin'?realUid():me.id):null,lenderAt:val?new Date().toISOString():null});
+    const mail=(prompt('Email where '+name+' takes loan requests (leave blank to add later)')||'').trim();
+    const l=ninaLenders(), T=Object.assign({},S.targets||{});
+    if(!l.includes(name))T.lenders=l.concat([name]);
+    if(mail)T.lenderEmails=Object.assign({},T.lenderEmails||{},{[name]:mail});
+    S.targets=T;val=name}
+  c.nina=Object.assign({},c.nina||{},{lender:val||null,lenderBy:val?ninaBy():null,lenderAt:val?new Date().toISOString():null,sentLenderAt:null});
   if(val)logAct(null,cid,'ASAP file: lender chosen, '+val+'.');
-  save();refresh();
+  ninaSync(c);save();refresh();
+}
+/* Opens a ready-to-send email to the lender in the decider's own mail app. Nina never
+   sends it herself. The borrower's phone and email are left out on purpose: the lender
+   answers ASAP Lending, not the borrower. */
+function ninaLenderMail(c){
+  const n=c.nina||{}, app=S.acts.filter(a=>a.clientId===c.id&&/^Website lead/i.test(a.text||'')).sort((a,b)=>String(b.ts).localeCompare(String(a.ts)))[0];
+  let note=app?String(app.text).replace(/^[^"]*"/,'').replace(/"\s*$/,'').replace(/\n?Text consent:.*$/i,'').trim():'';
+  const L=['Hello,','','ASAP Lending has a new loan request and would like an ARV and your terms.','',
+    'Borrower: '+c.name+(n.entity?' ('+n.entity+')':''),
+    'Property: '+(n.addr||'address to follow')];
+  if(n.price)L.push('Purchase price: '+money(n.price));
+  if(n.rehab)L.push('Rehab budget: '+money(n.rehab));
+  if(n.closeBy)L.push('Needs to close by: '+ninaDay(n.closeBy));
+  if(note)L.push('','From the application:',note.slice(0,700));
+  L.push('','Please reply to this email with the ARV and terms.','','Thank you,',(U(ninaBy()).name||'ASAP Lending'),'ASAP Lending');
+  return {to:((S.targets&&S.targets.lenderEmails)||{})[n.lender]||'',subject:'New loan request: '+(n.addr||c.name),body:L.join('\n')};
+}
+function ninaSendLender(cid){
+  if(!ninaCanDecide())return;const c=C(cid);if(!c||!c.nina||!c.nina.lender)return;
+  const m=ninaLenderMail(c), a=document.createElement('a');
+  a.href='mailto:'+m.to.replace(/[^\w.@+-]/g,'')+'?subject='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.body);
+  a.click();
+  c.nina=Object.assign({},c.nina,{sentLenderAt:new Date().toISOString(),sentLenderBy:ninaBy()});
+  logAct(null,cid,'ASAP file: request drafted for '+c.nina.lender+'.');
+  ninaSync(c);save();refresh();toast('Email draft opened. Marked as sent to '+c.nina.lender);
 }
 function ninaApprove(cid){
   if(!ninaCanDecide())return;const c=C(cid);if(!c||!c.nina)return;const n=c.nina,m=ninaMath(n);
   if(!m||!n.opt){toast('Enter the numbers and pick an option first');return}
   const o=m.opts.find(x=>x.k===n.opt), on=!n.termsOk;
-  c.nina=Object.assign({},n,{termsOk:on,termsAt:on?new Date().toISOString():null,termsBy:on?(me.id==='admin'?realUid():me.id):null});
+  c.nina=Object.assign({},n,{termsOk:on,termsAt:on?new Date().toISOString():null,termsBy:on?ninaBy():null},on?{}:{sentTermsAt:null,acceptedAt:null});
   logAct(null,cid,on?('ASAP file: terms approved. Loan '+money(m.loan)+' at '+o.rate+'% with '+o.pts+' points, broker fee '+money(m.brk)+', estimated cash at closing '+money(o.cash)+'.'):'ASAP file: terms approval removed.');
-  save();refresh();toast(on?'Terms approved':'Approval removed');
+  ninaSync(c);save();refresh();toast(on?'Terms approved':'Approval removed');
+}
+/* Dated milestones after approval. Funding is a decider's call. */
+const NINA_MARKS={sentLenderAt:'request sent to the lender',sentTermsAt:'term sheet sent to the borrower',acceptedAt:'borrower accepted the terms',fundedAt:'loan funded'};
+function ninaMark(cid,key){
+  const c=C(cid);if(!c||!NINA_MARKS[key])return;
+  if((key==='fundedAt'||key==='sentLenderAt')&&!ninaCanDecide())return;
+  const n=c.nina||{}, on=!n[key];
+  if(key==='fundedAt'&&on&&!confirm('Mark this loan funded? It moves to Funded in the ASAP pipeline and Nina starts the 30-day check-ins.'))return;
+  c.nina=Object.assign({},n,{[key]:on?new Date().toISOString():null});
+  logAct(null,cid,'ASAP file: '+(on?'':'undone, ')+NINA_MARKS[key]+'.');
+  ninaSync(c);save();refresh();
+}
+function ninaItem(cid,k){
+  const c=C(cid);if(!c)return;const n=c.nina||{}, it=Object.assign({},n.items||{});
+  it[k]=!it[k];c.nina=Object.assign({},n,{items:it});ninaSync(c);save();refresh();
+}
+/* A deal that does not work is not a dead borrower: Leo takes over and sends wholesale deals. */
+function ninaDead(cid){
+  const c=C(cid);if(!c)return;const n=c.nina||{};
+  if(n.deadAt){c.nina=Object.assign({},n,{deadAt:null,deadWhy:''});c.sc=Object.assign({},c.sc||{},{agent:'nina'});
+    logAct(null,cid,'ASAP file reopened.');save();refresh();return}
+  const why=prompt('Why is this deal not moving forward? (numbers did not work, borrower backed out, lost the property…)');
+  if(why===null)return;
+  c.nina=Object.assign({},n,{deadAt:new Date().toISOString(),deadWhy:why.trim(),deadBy:ninaBy()});
+  c.sc=Object.assign({},c.sc||{},{agent:'leo'});
+  logAct(null,cid,'ASAP file closed out'+(why.trim()?': '+why.trim():'')+'. Handed to Leo for wholesale deals.');
+  save();refresh();toast('Closed out. Leo takes it from here');
+}
+/* The borrower's one-page term sheet, ASAP branded. Only the term box: nothing from the
+   lender's own sheet, and the lender is not named. Opens only after terms are approved. */
+function ninaSheetHtml(c){
+  const n=c.nina||{}, m=ninaMath(n);if(!m||!n.termsOk)return '';
+  const o=m.opts.find(x=>x.k===n.opt)||m.opts[0];
+  const row=(a,b,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td>'+a+'</td><td>'+b+'</td></tr>';
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Term sheet – '+esc(c.name)+'</title><style>'+
+    '*{box-sizing:border-box}body{font:15px/1.5 Helvetica,Arial,sans-serif;color:#111;margin:0;padding:40px;background:#f3f3f3}'+
+    '.sheet{max-width:720px;margin:0 auto;background:#fff;padding:44px 48px;border-top:6px solid #c8102e}'+
+    '.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #ddd;padding-bottom:16px}'+
+    '.logo{font-size:26px;font-weight:300;letter-spacing:.14em}.logo b{color:#c8102e;font-weight:300}.logo small{display:block;font-size:10px;letter-spacing:.34em;color:#666;margin-top:2px}'+
+    '.top div:last-child{text-align:right;font-size:12px;color:#555}h1{font-size:21px;margin:26px 0 4px}.who{color:#444;margin-bottom:20px}'+
+    'table{width:100%;border-collapse:collapse;border:1.5px solid #111}td{padding:10px 14px;border-bottom:1px solid #e2e2e2}td:last-child{text-align:right;font-weight:600;white-space:nowrap}'+
+    'tr.h td{background:#111;color:#fff;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:600}tr.t td{background:#faf0f1;font-size:17px;border-bottom:0}'+
+    '.fine{font-size:11.5px;color:#555;margin-top:18px}.fine p{margin:0 0 8px}.btn{margin:0 auto 18px;display:block;max-width:720px;text-align:right}.btn button{font:600 13px Helvetica,Arial,sans-serif;padding:9px 16px;background:#111;color:#fff;border:0;border-radius:6px;cursor:pointer}'+
+    '@media print{body{background:#fff;padding:0}.btn{display:none}.sheet{padding:24px 8px}}</style></head><body>'+
+    '<div class="btn"><button onclick="print()">Print or save as PDF</button></div><div class="sheet">'+
+    '<div class="top"><div class="logo">AS<b>A</b>P<small>LENDING</small></div><div>'+NOW().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+'<br>asaplendinggroup.com · (844) 753-2727</div></div>'+
+    '<h1>Loan term sheet</h1><div class="who">Prepared for '+esc(c.name)+(n.entity?', '+esc(n.entity):'')+(n.addr?'<br>'+esc(n.addr):'')+'</div><table>'+
+    row('The deal','','h')+row('Purchase price',money(n.price))+row('Rehab budget',money(n.rehab||0))+row('After-repair value (ARV)',money(n.arv))+
+    row('The loan','','h')+row('Loan amount',money(Math.round(m.loan)))+row('Interest rate',o.rate+'% interest-only')+row('Term','6 months')+row('Monthly interest payment',money(Math.round(o.mo)))+
+    row('Due at closing','','h')+row('Your cash toward purchase and rehab',money(Math.round(m.gap)))+row('Lender origination, '+o.pts+' points',money(Math.round(o.orig)))+row('Lender admin fee','$750')+
+    row('ASAP Lending broker fee, '+m.tier+' points of purchase price',money(Math.round(m.brk)))+row('Estimated cash to close',money(Math.round(o.cash)),'t')+'</table>'+
+    '<div class="fine"><p>Title and closing costs are separate. The title company quotes them once it has the file.</p>'+
+    '<p>ASAP Lending LLC is an independent broker. It arranges business-purpose financing through its lending partners and does not make the lending decision. Its broker fee is shown above.</p>'+
+    '<p>This is an estimate, not a commitment to lend. Final terms come from the lender after title and underwriting.</p></div></div></body></html>';
+}
+function ninaSheet(cid){
+  const c=C(cid), html=c?ninaSheetHtml(c):'';if(!html){toast('Terms need approval first');return}
+  const w=window.open('','_blank');if(!w){toast('Allow pop-ups to open the term sheet');return}
+  w.document.write(html);w.document.close();
+}
+/* Stage-aware suggestions for Nina once the file is past the first questions. */
+function ninaSuggest(c,first){
+  const n=c.nina||{}, p=ninaPhase(c), at=n.addr?' at '+n.addr:'';
+  if(p.k==='terms'||p.k==='accept')return ['Hi '+first+', your ARV review is back and your terms are ready. When is a good time for a call today to go over them?'];
+  if(p.k==='title'){
+    const it=n.items||{};
+    if(!it.entity)return ['Great, let’s get you to closing. What is the name of the LLC you are buying in, and can you send its EIN letter here?'];
+    if(!n.closeDate)return ['What day would you like to close? I will line it up with title.'];
+    if(!it.insurance)return ['One more item for closing: can you send your insurance binder for the property?'];
+    return ['You are almost set for closing'+(n.closeDate?' on '+ninaDay(n.closeDate):'')+'. Is there anything you need from us before then?'];
+  }
+  if(p.k==='close')return ['Hi '+first+', everything is in for closing on '+ninaDay(n.closeDate)+'. Title will reach out with the time. Any questions before then?'];
+  if(p.k==='funded')return ['Hi '+first+', checking in on the project'+at+'. How is the rehab coming along?',
+    'When you are ready to sell, one of our Real Living agents can list it for you. Want me to connect you?',
+    'Looking at another property? Send me the address and I will get an ARV started.'];
+  return [];
+}
+/* The deciders' list: every ASAP file with what it is waiting on. On the dashboard it
+   shows only files that need a decision or are about to miss the 48-hour ARV promise. */
+function ninaFiles(){
+  const web={};S.tasks.forEach(t=>{if(t.plan==='web-lead'&&!t.done&&t.clientId)web[t.clientId]=1});
+  const fresh=NOW().getTime()-30*864e5;
+  return S.clients.filter(c=>c.nina||(/^ASAP Lending/i.test(c.source||'')&&(web[c.id]||(c.createdAt&&new Date(c.createdAt).getTime()>fresh))))
+    .filter(c=>!(c.sc&&c.sc.agent&&c.sc.agent!=='nina')||c.nina)
+    .map(c=>({c:c,p:ninaPhase(c),clock:ninaClock(c)}));
+}
+function ninaOpen(cid){go('client',cid);setTimeout(()=>{const el=document.getElementById('nina-file');if(el)el.scrollIntoView({block:'start'})},60)}
+function vNinaDesk(home){
+  if(me.role==='marketing'||(home&&!ninaCanDecide()))return '';
+  let f=ninaFiles().filter(x=>x.p.k!=='dead');
+  const funded=f.filter(x=>x.p.k==='funded').length;
+  f=f.filter(x=>x.p.k!=='funded');
+  const soon=x=>x.p.k==='close'&&x.c.nina&&x.c.nina.closeDate&&(new Date(x.c.nina.closeDate+'T12:00:00')-NOW())<3*864e5;
+  const mine=x=>(x.p.who==='you'&&x.p.k!=='close')||soon(x)||(x.clock&&x.clock.late);
+  const list=(home?f.filter(mine):f).sort((a,b)=>(mine(b)?1:0)-(mine(a)?1:0)||String(a.c.createdAt||'').localeCompare(String(b.c.createdAt||'')));
+  if(home&&!list.length)return '';
+  let h='<div class="card" id="nina-desk" style="margin-bottom:14px"><div class="sc-head"><div style="flex:1"><div class="sc-title">'+(home?'Nina needs you':'Nina’s loan files')+'</div>'+
+    '<div class="sc-sub">'+(home?'ASAP Lending files waiting on a decision':'ASAP Lending · '+f.length+' open'+(funded?' · '+funded+' funded and in check-ins':''))+'</div></div>'+
+    (list.length?'<span class="tag" style="border-color:var(--gold);color:var(--gold2)">'+list.length+'</span>':'')+'</div>';
+  if(!list.length)h+='<div class="sc-note" style="margin-top:10px">No open loan files. A new application on asaplendinggroup.com shows up here.</div>';
+  list.slice(0,home?6:40).forEach(x=>{
+    const n=x.c.nina||{}, late=x.clock&&x.clock.late, need=mine(x);
+    h+='<div class="nd-row" onclick="ninaOpen(\''+x.c.id+'\')"><div class="nd-main"><b>'+esc(x.c.name)+'</b><small>'+esc(n.addr||'No address yet')+
+      (x.clock?' · <span'+(late?' style="color:var(--red)"':'')+'>ARV '+(late?'promise passed '+ninaDay(x.clock.due):'due '+(x.clock.hrs<=24?'in '+Math.max(1,x.clock.hrs)+' hours':ninaDay(x.clock.due)))+'</span>':'')+'</small></div>'+
+      '<div class="nd-next"><span class="tag" style="border-color:'+(need?'var(--gold)':'var(--line2)')+';color:'+(need?'var(--gold2)':'var(--mut)')+'">'+esc(x.p.label)+'</span><small>'+esc(x.p.next)+'</small></div></div>';
+  });
+  if(home&&list.length>6)h+='<div class="sc-fu-more" onclick="go(\'superchat\')">Show all '+list.length+'</div>';
+  return h+'</div>';
 }
 function vNinaFile(c){
-  const st=scState(c);if(st.agent!=='nina'||me.role==='marketing')return '';
-  const n=c.nina||{}, m=ninaMath(n), con=scConsent(c), msgs=scMsgs(c.id), can=ninaCanDecide();
+  const st=scState(c);if((st.agent!=='nina'&&!c.nina)||me.role==='marketing')return '';
+  const n=c.nina||{}, m=ninaMath(n), con=scConsent(c), msgs=scMsgs(c.id), can=ninaCanDecide(), p=ninaPhase(c), clock=ninaClock(c), id=c.id;
   const texted=msgs.some(x=>x.kind==='text_out');
-  const who=id=>id?esc((U(id).name||'').split(' ')[0]):'';
-  const step=(done,label,detail)=>'<div class="nf-step'+(done?' ok':'')+'"><span class="nf-dot">'+(done?'\u2713':'')+'</span><div><b>'+label+'</b><small>'+detail+'</small></div></div>';
-  const inp=(k,label)=>'<label>'+label+'<input inputmode="numeric" value="'+(n[k]?esc(Number(n[k]).toLocaleString('en-US')):'')+'" placeholder="$" onchange="ninaSet(\''+c.id+'\',\''+k+'\',this.value)"></label>';
-  let h='<div class="card nf-card" id="nina-file"><div class="sc-head"><div style="flex:1"><div class="sc-title">Nina\u2019s loan file</div><div class="sc-sub">ASAP Lending \u00b7 application to approved terms</div></div>'+
-    '<span class="tag" style="border-color:'+(n.termsOk?'var(--green)':'var(--gold)')+';color:'+(n.termsOk?'var(--green)':'var(--gold2)')+'">'+(n.termsOk?'Terms approved':(m?(n.lender?'Needs terms approval':'Needs a lender'):(n.lender?'Waiting on ARV':'New application')))+'</span></div>';
+  const who=u=>u?esc((U(u).name||'').split(' ')[0]):'';
+  const step=(done,label,detail)=>'<div class="nf-step'+(done?' ok':'')+'"><span class="nf-dot">'+(done?'✓':'')+'</span><div><b>'+label+'</b><small>'+detail+'</small></div></div>';
+  const inp=(k,label)=>'<label>'+label+'<input inputmode="numeric" value="'+(n[k]?esc(Number(n[k]).toLocaleString('en-US')):'')+'" placeholder="$" onchange="ninaSet(\''+id+'\',\''+k+'\',this.value)"></label>';
+  const txt=(k,label,ph,type)=>'<label>'+label+'<input'+(type?' type="'+type+'"':'')+' value="'+esc(n[k]||'')+'" placeholder="'+(ph||'')+'" onchange="ninaSet(\''+id+'\',\''+k+'\',this.value)"></label>';
+  const link=(fn,label)=>'<span class="sc-phone" onclick="'+fn+'">'+label+'</span>';
+  const hot=p.who==='you';
+  let h='<div class="card nf-card" id="nina-file"><div class="sc-head"><div style="flex:1"><div class="sc-title">Nina’s loan file</div><div class="sc-sub">ASAP Lending · application to closing and after</div></div>'+
+    '<span class="tag" style="border-color:'+(p.k==='funded'||p.k==='close'?'var(--green)':hot?'var(--gold)':'var(--line2)')+';color:'+(p.k==='funded'||p.k==='close'?'var(--green)':hot?'var(--gold2)':'var(--mut)')+'">'+esc(p.label)+'</span></div>';
+  h+='<div class="nf-next'+(hot?' hot':'')+'"><b>Next:</b> '+esc(p.next)+(clock?' <span'+(clock.late?' style="color:var(--red)"':'')+'>ARV was promised by '+ninaDay(clock.due)+'.</span>':'')+'</div>';
+  if(p.k==='dead')return h+'<div class="nf-foot"><small>Closed out '+ninaDay(n.deadAt)+(n.deadBy?' by '+who(n.deadBy):'')+'.</small>'+link('ninaDead(\''+id+'\')','Reopen this file')+'</div></div>';
+  const left=NINA_ITEMS.filter(i=>!(n.items||{})[i[0]]).length;
   h+='<div class="nf-steps">'+
-    step(true,'Application in',(c.createdAt?new Date(c.createdAt).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'On file')+(c.email?' \u00b7 the site emails the thank-you':' \u00b7 no email on file'))+
-    step(con===true,'Text consent',con===true?'Agreed to texts':con===false?'<span style="color:var(--red)">Said no to texts. Call only.</span>'+(can?' <span class="sc-phone" onclick="scConsentSet(\''+c.id+'\')">They agreed by phone</span>':''):'Not asked on a form'+(can?' \u00b7 <span class="sc-phone" onclick="scConsentSet(\''+c.id+'\')">Record consent</span>':''))+
+    step(true,'Application in',(c.createdAt?ninaDay(c.createdAt):'On file')+(c.email?' · the site emails the thank-you':' · no email on file'))+
+    step(con===true,'Text consent',con===true?'Agreed to texts':con===false?'<span style="color:var(--red)">Said no to texts. Call only.</span>'+(can?' '+link('scConsentSet(\''+id+'\')','They agreed by phone'):''):'Not asked on a form'+(can?' · '+link('scConsentSet(\''+id+'\')','Record consent'):''))+
     step(texted,'First text',texted?'Sent':(con===false?'Not allowed without consent':'Thank-you and the 48-hour ARV promise, ready in the thread below'))+
-    step(!!n.lender,'Lender',can?'<select class="sc-agent" onchange="ninaLender(\''+c.id+'\',this.value)"><option value="">Pick a lender</option>'+ninaLenders().map(l=>'<option'+(n.lender===l?' selected':'')+'>'+esc(l)+'</option>').join('')+'<option value="__add">Add a lender\u2026</option></select>'+(n.lender?' <span style="margin-left:6px">chosen by '+who(n.lenderBy)+'</span>':'')
-      :(n.lender?esc(n.lender)+' \u00b7 chosen by '+who(n.lenderBy):'Waiting on Carlos or Laylani to pick'))+
-    step(!!m,'ARV and numbers',m?'Loan to ARV '+m.ratio.toFixed(1)+'%'+(m.ratio>65?' <span style="color:var(--red)">\u00b7 over 65%, borrower covers the gap</span>':''):'Enter the purchase price and the ARV when it comes back')+
-    step(!!n.termsOk,'Terms approved',n.termsOk?'By '+who(n.termsBy)+' \u00b7 the thread can now invite the borrower to review terms':'Nothing is quoted to the borrower until this is approved')+'</div>';
+    step(!!n.lender,'Lender',can?'<select class="sc-agent" onchange="ninaLender(\''+id+'\',this.value)"><option value="">Pick a lender</option>'+ninaLenders().map(l=>'<option'+(n.lender===l?' selected':'')+'>'+esc(l)+'</option>').join('')+'<option value="__add">Add a lender…</option></select>'+
+        (n.lender?'<span class="nf-sub">'+(n.sentLenderAt?'Sent '+ninaDay(n.sentLenderAt)+' · '+link('ninaSendLender(\''+id+'\')','email again'):link('ninaSendLender(\''+id+'\')','Email '+esc(n.lender)+' the request')+' · '+link('ninaMark(\''+id+'\',\'sentLenderAt\')','already sent'))+'</span>':'')
+      :(n.lender?esc(n.lender)+(n.sentLenderAt?' · sent '+ninaDay(n.sentLenderAt):' · not sent yet'):'Waiting on '+esc(ninaWho())+' to pick'))+
+    step(!!m,'ARV and numbers',m?'Purchase and rehab are '+m.ratio.toFixed(0)+'% of ARV'+(m.gap>0?' <span style="color:var(--red)">· borrower brings '+money(Math.round(m.gap))+'</span>':''):'Enter the purchase price and the ARV when it comes back')+
+    step(!!n.termsOk,'Terms approved',n.termsOk?'By '+who(n.termsBy)+' on '+ninaDay(n.termsAt):'Nothing is quoted to the borrower until this is approved')+
+    step(!!n.acceptedAt,'Borrower says yes',n.acceptedAt?'Accepted '+ninaDay(n.acceptedAt):n.sentTermsAt?'Term sheet sent '+ninaDay(n.sentTermsAt):'Term sheet goes out after approval')+
+    step(!!n.closeDate&&!left&&!!n.acceptedAt,'Closing set',n.closeDate?ninaDay(n.closeDate)+(left?' · '+left+' item'+(left>1?'s':'')+' to collect':' · all items in'):'Closing date and title items')+
+    step(!!n.fundedAt,'Funded',n.fundedAt?ninaDay(n.fundedAt)+' · 30-day check-ins running':'Then check-ins every 30 days')+'</div>';
+  const plan=scPlan(c,st,msgs), told=plan.facts?plan.facts.filter(f=>f.val&&!f.goal):[];
+  if(told.length)h+='<div class="nf-told"><small>The borrower told us</small>'+told.map(f=>'<span><b>'+esc(f.label)+':</b> '+esc(String(f.val).slice(0,90))+'</span>').join('')+'</div>';
+  h+='<div class="nf-nums nf-prop">'+txt('addr','Property address','123 Main St, Kansas City, MO')+txt('entity','Buying as (LLC)','Borrower’s LLC')+txt('closeBy','Needs to close by','','date')+'</div>';
   h+='<div class="nf-nums">'+inp('price','Purchase price')+inp('rehab','Rehab budget')+inp('arv','ARV')+inp('asis','As-is value')+
-    '<label>Broker fee<select onchange="ninaSet(\''+c.id+'\',\'tier\',this.value)">'+NINA_TIERS.map(t=>'<option value="'+t[0]+'"'+((+n.tier||2.5)===t[0]?' selected':'')+'>'+t[1]+'</option>').join('')+'</select></label></div>';
+    '<label>Broker fee<select onchange="ninaSet(\''+id+'\',\'tier\',this.value)">'+NINA_TIERS.map(t=>'<option value="'+t[0]+'"'+((+n.tier||2.5)===t[0]?' selected':'')+'>'+t[1]+'</option>').join('')+'</select></label></div>';
   if(m){
-    h+='<div class="nf-sum"><div><small>Maximum loan</small><b>'+money(m.loan)+'</b></div><div><small>Borrower cash toward purchase and rehab</small><b>'+money(m.gap)+'</b></div><div><small>ASAP broker fee, '+m.tier+' pts of price</small><b>'+money(m.brk)+'</b></div></div>';
-    h+='<div class="nf-opts">'+m.opts.map(o=>'<div class="nf-opt'+(n.opt===o.k?' on':'')+'" onclick="ninaSet(\''+c.id+'\',\'opt\',\''+o.k+'\')"><div class="nf-oh"><b>'+o.rate+'%, '+o.pts+' points</b><small>'+o.name+'</small></div>'+
-      '<div class="nf-row"><span>Monthly interest</span><b>'+money(o.mo)+'</b></div><div class="nf-row"><span>Lender origination</span><b>'+money(o.orig)+'</b></div>'+
-      '<div class="nf-row"><span>Lender admin fee</span><b>$750</b></div><div class="nf-row"><span>Estimated cash at closing</span><b>'+money(o.cash)+'</b></div></div>').join('')+'</div>';
+    h+='<div class="nf-sum"><div><small>Maximum loan</small><b>'+money(Math.round(m.loan))+'</b></div><div><small>Borrower cash toward purchase and rehab</small><b>'+money(Math.round(m.gap))+'</b></div><div><small>ASAP broker fee, '+m.tier+' pts of price</small><b>'+money(Math.round(m.brk))+'</b></div></div>';
+    h+='<div class="nf-opts">'+m.opts.map(o=>'<div class="nf-opt'+(n.opt===o.k?' on':'')+'" onclick="ninaSet(\''+id+'\',\'opt\',\''+o.k+'\')"><div class="nf-oh"><b>'+o.rate+'%, '+o.pts+' points</b><small>'+o.name+'</small></div>'+
+      '<div class="nf-row"><span>Monthly interest</span><b>'+money(Math.round(o.mo))+'</b></div><div class="nf-row"><span>Lender origination</span><b>'+money(Math.round(o.orig))+'</b></div>'+
+      '<div class="nf-row"><span>Lender admin fee</span><b>$750</b></div><div class="nf-row"><span>Estimated cash at closing</span><b>'+money(Math.round(o.cash))+'</b></div></div>').join('')+'</div>';
     h+='<div class="nf-foot"><small>6-month, interest-only. Title and closing costs are separate. An estimate until the lender confirms.</small>'+
-      (can?'<button class="btn small'+(n.termsOk?' ghost':'')+'" '+(n.opt?'':'disabled ')+'onclick="ninaApprove(\''+c.id+'\')">'+(n.termsOk?'Remove approval':(n.opt?'Approve these terms':'Pick an option to approve'))+'</button>':'<small>Carlos or Laylani approves the terms.</small>')+'</div>';
+      (can?'<button class="btn small'+(n.termsOk?' ghost':'')+'" '+(n.opt?'':'disabled ')+'onclick="ninaApprove(\''+id+'\')">'+(n.termsOk?'Remove approval':(n.opt?'Approve these terms':'Pick an option to approve'))+'</button>':'<small>'+esc(ninaWho())+' approves the terms.</small>')+'</div>';
   }
+  if(n.termsOk){
+    h+='<div class="nf-close"><div class="nf-ch">To the borrower and on to closing</div><div class="nf-acts">'+
+      '<button class="btn small" onclick="ninaSheet(\''+id+'\')">Open the term sheet</button>'+
+      '<button class="btn ghost small" onclick="ninaMark(\''+id+'\',\'sentTermsAt\')">'+(n.sentTermsAt?'Sent '+ninaDay(n.sentTermsAt)+' · undo':'Mark sent to borrower')+'</button>'+
+      (n.sentTermsAt?'<button class="btn ghost small" onclick="ninaMark(\''+id+'\',\'acceptedAt\')">'+(n.acceptedAt?'Accepted '+ninaDay(n.acceptedAt)+' · undo':'Borrower accepted')+'</button>':'')+'</div>';
+    if(n.acceptedAt){
+      h+='<div class="nf-nums nf-prop">'+txt('closeDate','Closing date','','date')+txt('title','Title company','Name and contact')+'</div>'+
+        '<div class="nf-items">'+NINA_ITEMS.map(i=>'<label><input type="checkbox"'+((n.items||{})[i[0]]?' checked':'')+' onchange="ninaItem(\''+id+'\',\''+i[0]+'\')"> '+i[1]+'</label>').join('')+'</div>'+
+        '<div class="nf-foot"><small>'+(n.fundedAt?'Funded '+ninaDay(n.fundedAt)+'.':'On closing day, '+esc(ninaWho())+' marks it funded.')+'</small>'+
+        (can?'<button class="btn small'+(n.fundedAt?' ghost':'')+'" onclick="ninaMark(\''+id+'\',\'fundedAt\')">'+(n.fundedAt?'Undo funded':'Mark funded')+'</button>':'')+'</div>';
+    }
+    h+='</div>';
+  }
+  if(!n.fundedAt)h+='<div class="nf-out">'+link('ninaDead(\''+id+'\')','This deal is not going to work')+'<small> · hands the borrower to Leo for our wholesale deals</small></div>';
   return h+'</div>';
 }
 /* ---------- follow-up queue ----------
@@ -7155,6 +7389,7 @@ function scFollowUps(){
   const booked={};S.appts.forEach(x=>{if(x.clientId&&!x.done&&new Date(x.dt).getTime()>=now)booked[x.clientId]=1});
   Object.keys(tBy).concat(Object.keys(demo)).forEach(id=>{if(!byC[id])byC[id]=[]});
   const web={};S.tasks.forEach(t=>{if(t.plan==='web-lead'&&!t.done&&t.clientId){web[t.clientId]=t.agentId||'';if(!byC[t.clientId])byC[t.clientId]=[]}});
+  const post={};S.clients.forEach(c=>{if(c.nina&&c.nina.fundedAt&&!c.nina.deadAt){post[c.id]=c.nina;if(!byC[c.id])byC[c.id]=[]}});
   Object.keys(byC).forEach(id=>{
     const c=C(id);if(!c||!c.phone)return;
     if(c.sc&&c.sc.snoozeUntil&&new Date(c.sc.snoozeUntil).getTime()>now)return;
@@ -7163,9 +7398,13 @@ function scFollowUps(){
     const last=ts[ts.length-1]||null, st=scState(c), pb=st.agent?SC_PLAYBOOKS[st.agent]:null;
     const days=last?(now-new Date(last.ts).getTime())/864e5:0;
     const waiting=!!(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt)));
-    if(!waiting&&((!byC[id].length&&!(id in web))||booked[id]))return;
+    if(!waiting&&((!byC[id].length&&!(id in web)&&!post[id])||booked[id]))return;
     let kind='', age=0;
     if(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt))){kind='reply';age=days}
+    else if(post[id]){
+      const since=Math.max(new Date(post[id].fundedAt).getTime(),last?new Date(last.ts).getTime():0);
+      age=(now-since)/864e5-30;if(age<0)return;kind='due';
+    }
     else if(!ts.some(t=>/_out$/.test(t.kind))){
       const made=c.createdAt||byC[id].map(d=>d.createdAt).filter(Boolean).sort()[0]||'';
       age=made?(now-new Date(made).getTime())/864e5:999;
@@ -7177,7 +7416,7 @@ function scFollowUps(){
       if(days<gap)return;
       kind='due';age=days-gap;
     }
-    out.push({c:c,st:st,kind:kind,age:age,last:last,owner:scFuOwner(c,byC[id])||web[id]||'',deals:byC[id]});
+    out.push({c:c,st:st,kind:kind,age:age,last:last,owner:scFuOwner(c,byC[id])||web[id]||(post[id]?(post[id].termsBy||'u1'):''),deals:byC[id]});
   });
   const rank={reply:0,fresh:1,due:2,cold:3};
   return out.sort((a,b)=>rank[a.kind]-rank[b.kind]||(a.kind==='fresh'?a.age-b.age:b.age-a.age));
@@ -7260,7 +7499,7 @@ function vSuperChat(){
   let h='<div class="sect-head"><h1 style="font-size:24px">Super Chat</h1><span class="spacer"></span>'+
     (scLocal()?'<span class="tag" style="border-color:var(--amber);color:var(--amber);margin-right:10px">Sandbox · sample conversations, nothing is sent</span>':'')+
     '<button class="sc-sw'+(scTeam().master?' on':'')+'" '+(scCanAdmin()?'':'disabled ')+'onclick="scSetTeam(\'master\')" title="Master switch for every agent"><span class="sc-knob"></span><span class="sc-swl">'+(scTeam().master?'All agents on':'All agents off')+'</span></button></div>';
-  if(me.role!=='marketing')h+=vScFollow();
+  if(me.role!=='marketing')h+=vNinaDesk()+vScFollow();
   h+='<div class="sc-agents">'+Object.keys(SC_AGENTS).map(k=>{
     const a=SC_AGENTS[k], cv=all.filter(x=>x.st.agent===k);
     const on=cv.filter(x=>x.st.on).length, wait=cv.filter(x=>x.waiting).length;
