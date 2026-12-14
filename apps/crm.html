@@ -1045,7 +1045,7 @@ function missedCalls(){
       if(t.outcome&&t.outcome!=='answered')return true;/* voicemail / no-answer / busy / failed */
       return (Date.now()-new Date(t.ts).getTime())>120000; /* no outcome yet: only after 2 min */
     })
-    .sort((a,b)=>b.ts.localeCompare(a.ts))
+    .sort((a,b)=>String(b.ts||'').localeCompare(String(a.ts||'')))
     .forEach(t=>{
       const key=t.clientId||t.from||t.id;
       if(seen.has(key))return;seen.add(key);
@@ -1897,7 +1897,7 @@ function vDash(){
   /* team pulse for leadership, recent activity for individual contributors */
   if(me.role==='owner'||me.role==='manager')h+=vPulse(S.users);
   else{
-    const acts=S.acts.slice().sort((a,b)=>b.ts.localeCompare(a.ts)).filter(a=>{
+    const acts=S.acts.slice().sort((a,b)=>String(b.ts||'').localeCompare(String(a.ts||''))).filter(a=>{
       if(me.role==='marketing')return true;
       const d=a.dealId?D(a.dealId):null;
       return d&&d.agentId===me.id;
@@ -2383,7 +2383,7 @@ function vBiz(b){
   if(pipes.length>1)h+='<div class="pipetabs" style="margin-top:20px">'+pipes.map(p=>'<button class="pipetab'+(p===pipeSel?' on':'')+'" onclick="pipeSel=\''+p+'\';go(\'biz\',\''+b+'\')">'+PIPES[p].name+'</button>').join('')+'</div>';
   h+=renderBoard(pipeSel,pipes.length>1?'':' style="margin-top:20px"');
   /* business activity */
-  const acts=S.acts.slice().sort((x,y)=>y.ts.localeCompare(x.ts)).filter(a=>{
+  const acts=S.acts.slice().sort((x,y)=>String(y.ts||'').localeCompare(String(x.ts||''))).filter(a=>{
     const d=a.dealId?D(a.dealId):null;return d&&pipes.includes(d.pipe)&&(me.role!=='agent'||onDeal(d,me.id));}).slice(0,6);
   h+='<div class="sect"><div class="sect-head"><h2>Activity in '+BIZ[b]+'</h2></div><ul class="tl">'+
     (acts.length?acts.map(a=>{const c=a.clientId?C(a.clientId):null;
@@ -3363,7 +3363,7 @@ function vClient(id){
     '<div class="mut" style="font-size:11.5px;margin-top:10px">Files are stored securely — click a name to open it. Only signed-in team members can view them.</div></div>';
   h+='</div>';
   /* ---- MIDDLE: composer + timeline ---- */
-  const tl=S.acts.filter(a=>a.clientId===id).sort((a,b)=>b.ts.localeCompare(a.ts));
+  const tl=S.acts.filter(a=>a.clientId===id).sort((a,b)=>String(b.ts||'').localeCompare(String(a.ts||'')));
   const kindOf=t=>/^(Outgoing|Incoming) /.test(t)?'touch':(/^(Moved |Reassigned|Deal deleted|Client created)/.test(t)?'deal':'note');
   const shown=tl.filter(a=>profTab==='all'||kindOf(a.text)===profTab);
   const TICO={touch:'M21 12a8 8 0 01-8 8H4l2-3a8 8 0 1115-5z',deal:'M4 8h16v11H4zM9 8V6a3 3 0 016 0v2',note:'M5 4h14v14l-4 3H5zM8 9h8M8 13h5'};
@@ -4602,7 +4602,7 @@ function vMiniCal(){
 /* ================= COMMUNICATIONS ================= */
 let commAg='ALL';
 function vComms(){
-  let tt=S.touches.slice().sort((a,b)=>b.ts.localeCompare(a.ts));
+  let tt=S.touches.slice().sort((a,b)=>String(b.ts||'').localeCompare(String(a.ts||'')));
   if(me.role==='agent')tt=tt.filter(t=>t.agentId===me.id);
   else if(commAg!=='ALL')tt=tt.filter(t=>t.agentId===commAg);
   const KGROUP={CALL:['call_out','call_in'],TEXT:['text_out','text_in'],EMAIL:['email_out','email_in']};
@@ -5243,7 +5243,7 @@ function openDeal(id){
       kv('Source',c.source)+kv('Documents',c.docs.length?c.docs.length+' on file':'none')+'</div></div>';
   }
   /* deal timeline */
-  const dacts=S.acts.filter(a=>a.dealId===d.id).sort((a,b)=>b.ts.localeCompare(a.ts)).slice(0,6);
+  const dacts=S.acts.filter(a=>a.dealId===d.id).sort((a,b)=>String(b.ts||'').localeCompare(String(a.ts||''))).slice(0,6);
   h+='<label>Deal timeline</label>'+
     (edit?'<div style="display:flex;gap:8px;margin-bottom:10px"><input id="dn-in" placeholder="Add a note to this deal…"><button class="btn small" onclick="addDealNote(\''+d.id+'\')">Add</button></div>':'')+
     '<ul class="tl" style="margin-top:2px">'+(dacts.length?dacts.map(a=>'<li>'+esc(a.text)+'<small>'+esc(U(a.by).name)+' · '+fdate(a.ts)+'</small></li>').join(''):'<div class="empty" style="padding:8px 0">Nothing logged on this deal yet.</div>')+'</ul>';
