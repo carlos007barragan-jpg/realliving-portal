@@ -1645,6 +1645,19 @@ function bellFeed(){
   if(me.role==='agent'||me.role==='va'){items=items.filter(x=>x.assignee===meId);}
   else if(me.role==='marketing'){items=items.filter(x=>{const c=C(x.id);return x.assignee===meId||(c&&c.genBy===meId);});}
   else if(me.role==='manager'){const mp=myPipes();items=items.filter(x=>!x.pipe||mp.includes(x.pipe));}
+  /* A text reply that nobody has answered yet rings the bell too: for the person the lead
+     belongs to, and for owners and managers. Once we text or call back it drops off. */
+  (function(){
+    const last={};S.touches.forEach(t=>{if(!t.clientId||!/^(text|call)_(in|out)$/.test(t.kind||''))return;if(!last[t.clientId]||String(t.ts)>String(last[t.clientId].ts))last[t.clientId]=t});
+    Object.keys(last).forEach(id=>{const t=last[id];
+      if(t.kind!=='text_in'||new Date(t.ts).getTime()<cutoff)return;
+      const c=C(id);if(!c||c.archived||c.smsOptOut)return;
+      const dl=S.deals.find(d=>d.clientId===id), owner=c.assignedTo||(dl?dl.agentId:'')||t.agentId||'';
+      if((me.role==='agent'||me.role==='va'||me.role==='marketing')&&owner!==meId)return;
+      items=items.filter(x=>!(x.id===id&&(x.ts||'')<t.ts));
+      items.push({id:id,name:c.name,source:String(t.body||'').slice(0,70),assignee:owner,ts:t.ts,pipe:null,reply:true});
+    });
+  })();
   /* A website form from someone already in the CRM makes a task, not a new contact. It
      still belongs in the bell, for the person it was assigned to and for owners. */
   S.tasks.forEach(t=>{
@@ -1664,7 +1677,7 @@ function bellFeed(){
   return calls.concat(items);
 }
 function bellPanelHtml(feed,seen){
-  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">missed calls + new leads \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span>'+(('Notification' in window)&&Notification.permission==='default'?' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellDesktopAsk()">turn on pop-up alerts</span>':'')+'</span></div>';
+  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">missed calls, new leads, text replies \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span>'+(('Notification' in window)&&Notification.permission==='default'?' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellDesktopAsk()">turn on pop-up alerts</span>':'')+'</span></div>';
   if(!feed.length){h+='<div class="bempty">Nothing new \u2014 no missed calls or new leads.</div>';return h;}
   h+=feed.map(x=>{
     const un=(x.ts||'')>seen;const ag=U(x.assignee);
@@ -1672,6 +1685,7 @@ function bellPanelHtml(feed,seen){
       const open=x.id?"bellOpen('"+x.id+"')":"(function(){var p=document.getElementById('bellpanel');if(p)p.style.display='none';go('comms');})()";
       return '<div class="bitem'+(un?' unread':'')+'" onclick="'+open+'"><b>\u260e Missed call \u2014 '+esc(x.name)+'</b><small>'+fmtPhone(x.from)+(x.vm?' \u00b7 left a voicemail':'')+' \u00b7 '+(ag?esc(ag.name):'unassigned')+' \u00b7 '+callbackRelTime(x.ts)+' \u2014 no callback yet</small></div>';
     }
+    if(x.reply)return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>\ud83d\udcac Text reply \u2014 '+esc(x.name)+'</b><small>\u201c'+esc(x.source)+'\u201d \u00b7 '+(ag?esc(ag.name):'unassigned')+' \u00b7 '+callbackRelTime(x.ts)+' \u2014 not answered yet</small></div>';
     return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>'+(x.assignedNew?'\ud83d\udce5 Lead assigned \u2014 ':x.web?(x.again?'New website inquiry \u2014 ':'New lead submitted \u2014 '):'')+esc(x.name)+'</b><small>'+esc(x.source||'lead')+' \u00b7 '+(x.assignedNew&&ag?'to '+esc(ag.name):'assigned to '+esc(ag?ag.name:'unassigned'))+' \u00b7 '+fdate(x.ts)+'</small></div>';
   }).join('');
   return h;
@@ -1704,7 +1718,7 @@ function bellAnnounce(feed){
   const fresh=feed.filter(x=>(x.ts||'')>_bellTop);_bellTop=top;
   const x=fresh[0];if(!x)return;
   bellChime();
-  const msg=x.hot?'Missed call: '+x.name:(x.assignedNew?'Lead assigned: ':x.again?'New website inquiry: ':'New lead submitted: ')+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':'');
+  const msg=x.hot?'Missed call: '+x.name:x.reply?'Text reply from '+x.name+': '+x.source:(x.assignedNew?'Lead assigned: ':x.again?'New website inquiry: ':'New lead submitted: ')+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':'');
   try{const el=document.getElementById('toast');el.textContent='\ud83d\udd14 '+msg;el.style.display='block';el.style.cursor='pointer';
     el.onclick=function(){el.style.display='none';el.onclick=null;el.style.cursor='';if(x.id)go('client',x.id)};
     clearTimeout(el._t);el._t=setTimeout(()=>{el.style.display='none';el.onclick=null;el.style.cursor=''},9000)}catch(e){}
@@ -6765,6 +6779,8 @@ function scState(c){
   let agent=(c.sc&&c.sc.agent)||(d&&d.agent)||null;
   if(!agent){for(const x of open){if(SC_PIPE_AGENT[x.pipe]){agent=SC_PIPE_AGENT[x.pipe];break}}}
   if(!agent&&/^ASAP Lending/i.test(c.source||''))agent='nina';
+  /* leads reached by an owner-finance bulk text belong to Sofia even before they have a deal */
+  if(!agent&&S.touches.some(t=>t.clientId===c.id&&/^of-/.test(t.camp||'')))agent='sofia';
   const leadOn=!!agent&&(c.sc&&typeof c.sc.on==='boolean'?c.sc.on:!!(d&&d.on));
   return {agent:agent,leadOn:leadOn,on:leadOn&&scEnabled(agent)};
 }
