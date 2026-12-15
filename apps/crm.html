@@ -6952,6 +6952,10 @@ function scSuggest(c,st,msgs){
   if(!msgs.length&&a==='sofia')out.push('Hi '+first+', thanks for reaching out to Real Living. '+pb.facts[0].ask);
   const rep=((U(me.id==='admin'?realUid():me.id).name)||'').split(' ')[0];const repIs=rep&&rep!=='\u2014'?', this is '+rep:'';
   if(!msgs.length&&a==='max')out.push('Hi '+first+repIs+'. I am a local buyer looking to buy a house in your area, not list it. Is the property still yours?');
+  /* Sofia's first text: a first name, no company. If the rep already tried calling, say so. */
+  if(!msgs.length&&a==='sofia'){const called=S.touches.some(t=>t.clientId===c.id&&t.kind==='call_out');
+    out.unshift(called?'Hi '+first+repIs+'. I just tried calling you about the home you asked about. When is a good time to talk?'
+      :'Hi '+first+repIs+'. Thanks for reaching out about our homes. What area are you hoping to be in?')}
   if(!msgs.length&&a==='leo')out.push('Hi '+first+repIs+' with Real Living. We have new investment deals coming up. Are there areas or zip codes you want me to stick to?');
   if(!msgs.length&&a==='grace')out.push('Hi '+first+repIs+' with Real Living, checking in on your file. Is there anything you need from us right now?');
   if(!msgs.length&&a==='nina')out.push('Hi '+first+', thank you for your application with ASAP Lending. We will have an ARV back to you within 48 hours. '+pb.facts[0].ask);
