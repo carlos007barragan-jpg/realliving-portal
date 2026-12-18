@@ -526,6 +526,8 @@ select.tfilter{padding:7px 9px}
 .sc-row.out .sc-bub{background:#0A84FF;color:#fff;border-bottom-right-radius:5px}
 .sc-row.out .sc-bub.bad{background:#fff;color:#B3261E;border:1px solid #E0A8A4}
 .sc-meta{font-size:10.5px;color:#8E8E93;margin:3px 6px 0}
+.sc-tr{font-size:13px;line-height:1.38;color:#3A3A3C;background:#FFF8E1;border:1px solid #F0E2A8;border-radius:12px;padding:6px 11px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.sc-trl{text-decoration:underline;cursor:pointer}
 .sc-sugl{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--mut);padding:10px 16px 0;text-transform:uppercase}
 .sc-sugs{display:flex;flex-direction:column;gap:6px;padding:8px 14px 2px}
 .sc-sug{text-align:left;border:1px solid #BFD9FF;background:#F2F8FF;color:#0A5FCC;border-radius:14px;padding:8px 12px;font-size:13px;line-height:1.4;cursor:pointer;font-family:inherit}
@@ -7062,8 +7064,11 @@ function vScThread(c){
     const day=new Date(m.ts).toDateString();
     if(day!==lastDay){h+='<div class="sc-day">'+scWhen(m.ts)+'</div>';lastDay=day}
     const out=m.kind==='text_out', who=scSender(m), bad=scFailed(m);
+    const tr=SC_TR[m.id]||{};
     h+='<div class="sc-row '+(out?'out':'in')+'"><div class="sc-bub'+(bad?' bad':'')+'">'+esc(m.body)+'</div>'+
+      '<div class="sc-tr" id="sc-tr-'+esc(m.id)+'"'+(tr.on&&tr.text?'':' style="display:none"')+'>'+esc(tr.text||'')+'</div>'+
       '<div class="sc-meta">'+(out?esc(who)+' · ':'')+new Date(m.ts).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+
+      ' · <span class="sc-trl" id="sc-trl-'+esc(m.id)+'" onclick="scTranslate(\''+esc(m.id)+'\',\''+c.id+'\')">'+(tr.pending?'Translating\u2026':tr.on?'Hide translation':'Translate')+'</span>'+
       (bad?' · <b style="color:var(--red)">Not delivered</b>':(out&&m.status==='delivered'?' · Delivered':''))+(m.via==='phone'?' · sent from phone':'')+'</div></div>';
   });
   h+='</div>';
@@ -7082,7 +7087,10 @@ function vScThread(c){
       sug.map((s,i)=>'<button class="sc-sug" onclick="scUse(\''+c.id+'\','+i+')">'+esc(s)+'</button>').join('')+'</div>';
     h+='<div class="sc-comp"><textarea id="sc-in" rows="1" placeholder="Text message" oninput="scDraft[\''+c.id+'\']=this.value;this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,120)+\'px\'">'+esc(scDraft[c.id]||'')+'</textarea>'+
       '<button class="sc-send" onclick="scSend(\''+c.id+'\')" title="Send from the office line" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>'+
-      '<div class="sc-foot"><span class="sc-phone" onclick="scSend(\''+c.id+'\',\'phone\')">Send from my own phone instead</span></div>';
+      '<div class="sc-foot">'+(scWritesSpanish(c,msgs)?'<b>This contact writes in Spanish.</b> ':'')+
+      (SC_TRO[c.id]!=null?'Translated to Spanish. Check it, then send. <span class="sc-phone" onclick="scTrUndo(\''+c.id+'\')">Put my English back</span>'
+        :'<span class="sc-phone" id="sc-trd" onclick="scTrDraft(\''+c.id+'\')">Translate my message to Spanish</span>')+
+      ' · <span class="sc-phone" onclick="scSend(\''+c.id+'\',\'phone\')">Send from my own phone instead</span></div>';
   } else if(c.smsOptOut){
     h+='<div class="sc-note" style="margin-top:10px">This contact replied STOP and cannot be texted. Call them instead.</div>';
   } else if(noConsent){
@@ -7090,6 +7098,51 @@ function vScThread(c){
   }
   return h+'</div>';
 }
+/* ---------- translate ----------
+   Translate under any message in the thread (Spanish to English, or English to Spanish), and
+   turn a typed English message into Spanish before sending. The person still taps Send. */
+let SC_TR={}, SC_TRO={};
+function scWritesSpanish(c,msgs){
+  if(c.lang==='es')return true;
+  const li=[...msgs].reverse().find(m=>m.kind==='text_in');
+  return !!(li&&/[¿¡ñáéíóú]|\b(hola|gracias|casa|casas|quiero|usted|buenos|buenas|tengo|para|pero|estoy|cuando|donde|todavia|si claro)\b/i.test(String(li.body||'')));
+}
+async function scTrCall(text,to){
+  if(scLocal())throw new Error('Translation works in the live CRM, not the sandbox');
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)throw new Error('Sign in again to translate');
+  const res=await fetch(SUPABASE_URL+'/functions/v1/translate',{method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify({text:text,to:to})});
+  const out=await res.json();
+  if(!res.ok||out.error||!out.text)throw new Error(out.error||'Translation failed');
+  return out.text;
+}
+function scTrPaint(mid){
+  const r=SC_TR[mid]||{}, box=document.getElementById('sc-tr-'+mid), l=document.getElementById('sc-trl-'+mid);
+  if(box){box.textContent=r.text||'';box.style.display=r.on&&r.text?'':'none'}
+  if(l)l.textContent=r.pending?'Translating\u2026':r.on?'Hide translation':'Translate';
+}
+async function scTranslate(mid,cid){
+  const m=scMsgs(cid).find(x=>x.id===mid);if(!m)return;
+  const r=SC_TR[mid];
+  if(r&&r.pending)return;
+  if(r&&r.text){r.on=!r.on;scTrPaint(mid);return}
+  SC_TR[mid]={pending:true};scTrPaint(mid);
+  try{SC_TR[mid]={on:true,text:await scTrCall(m.body,'auto')}}
+  catch(e){delete SC_TR[mid];toast(String(e.message||e))}
+  scTrPaint(mid);
+}
+async function scTrDraft(cid){
+  const el=document.getElementById('sc-in'), l=document.getElementById('sc-trd');
+  const body=(el?el.value:'').trim();
+  if(!body){toast('Type your message in English first');return}
+  if(l){if(l.dataset.busy)return;l.dataset.busy='1';l.textContent='Translating\u2026'}
+  try{
+    const es=await scTrCall(body,'es');
+    SC_TRO[cid]=body;scDraft[cid]=es;refresh();
+  }catch(e){if(l){delete l.dataset.busy;l.textContent='Translate my message to Spanish'}toast(String(e.message||e))}
+}
+function scTrUndo(cid){if(SC_TRO[cid]!=null){scDraft[cid]=SC_TRO[cid];delete SC_TRO[cid];refresh()}}
 function scAfter(){const t=document.getElementById('sc-thread');if(t)t.scrollTop=t.scrollHeight;
   const i=document.getElementById('sc-in');if(i&&i.value){i.style.height='auto';i.style.height=Math.min(i.scrollHeight,120)+'px'}}
 function scUse(cid,i){
@@ -7124,18 +7177,18 @@ async function scSend(cid,via){
     if(scLocal()){ (scDemo()[cid]=scDemo()[cid]||{agent:scState(c).agent,on:false,msgs:[]}).msgs.push({id:'scd'+Date.now(),clientId:cid,ts:ts,kind:'text_out',body:body,agentId:who,via:'phone'}); }
     else{ S.touches.push({id:uid('t'),clientId:cid,agentId:who,ts:ts,kind:'text_out',body:body.slice(0,500),via:'phone'});
       logAct(null,cid,'Outgoing text (sent from own phone) — "'+body.slice(0,160)+'"');save(); }
-    delete scDraft[cid];
+    delete scDraft[cid];delete SC_TRO[cid];
     try{window.open('sms:'+num+'?&body='+encodeURIComponent(body),'_self')}catch(e){}
     refresh();toast('Opened your Messages app');return;
   }
   if(scLocal()){
     (scDemo()[cid]=scDemo()[cid]||{agent:scState(c).agent,on:false,msgs:[]}).msgs.push({id:'scd'+Date.now(),clientId:cid,ts:ts,kind:'text_out',body:body,agentId:who,status:'delivered'});
-    delete scDraft[cid];refresh();toast('Sandbox: message added, nothing was sent');return;
+    delete scDraft[cid];delete SC_TRO[cid];refresh();toast('Sandbox: message added, nothing was sent');return;
   }
   const btn=document.querySelector('.sc-send');if(btn)btn.disabled=true;
   try{
     await twilioAction({action:'sms',to:c.phone,body:body,clientId:cid});
-    delete scDraft[cid];refresh();toast('Text sent to '+c.name);
+    delete scDraft[cid];delete SC_TRO[cid];refresh();toast('Text sent to '+c.name);
   }catch(e){ if(btn)btn.disabled=false; toast(String(e.message||e)); }
 }
 /* ---------- team view ---------- */
