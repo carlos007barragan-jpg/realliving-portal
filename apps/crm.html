@@ -1675,6 +1675,31 @@ function bellFeed(){
       if((ex.ts||'')>=t.createdAt)return; items=items.filter(x=>x!==ex);}
     items.push({id:c.id,name:c.name,source:src,assignee:t.agentId,ts:t.createdAt,pipe:null,web:true,again:!(c.createdAt&&Math.abs(new Date(t.createdAt)-new Date(c.createdAt))<120000)});
   });
+  /* A deal handed to you on the deal screen — as its agent or as a co-assignee ("also working
+     this lead") — rings the bell too. Before, only the client-level "Assigned to" notified, so
+     anyone added straight on a deal heard nothing. These items are already scoped to you. */
+  S.deals.forEach(d=>{
+    if(isArchived(d))return;
+    const c=d.clientId?C(d.clientId):null; if(c&&c.archived)return;
+    const asAgent=d.agentId===meId&&d.assignedAt&&new Date(d.assignedAt).getTime()>=cutoff&&d.assignedBy!==meId;
+    const coTs=d.coAt&&d.coAt[meId];
+    const asCo=coTs&&new Date(coTs).getTime()>=cutoff;
+    if(!asAgent&&!asCo)return;
+    const primary=!!asAgent;
+    const ts=(asAgent&&asCo)?(d.assignedAt>coTs?d.assignedAt:coTs):(asAgent?d.assignedAt:coTs);
+    const nm=c?c.name:dealTitle(d);
+    const idForOpen=c?c.id:'';
+    const item={id:idForOpen,name:nm,source:PIPES[d.pipe].name+(primary?'':' \u00b7 co-assigned'),assignee:meId,ts:ts,pipe:d.pipe,dealAssign:true,dealId:d.id,_primary:primary};
+    if(idForOpen){
+      const ex=items.find(x=>x.id===idForOpen);
+      if(ex){
+        if(ex.dealAssign){ if((primary&&!ex._primary)||((primary===!!ex._primary)&&ts>(ex.ts||''))){items=items.filter(x=>x!==ex);items.push(item);} return; }
+        if((ex.ts||'')<=ts){items=items.filter(x=>x!==ex);items.push(item);return;}
+        return;
+      }
+    }
+    items.push(item);
+  });
   items=items.sort((a,b)=>(b.ts||'').localeCompare(a.ts||'')).slice(0,40);
   /* Missed calls ride at the top of the bell \u2014 a caller is a hotter signal than a form fill. */
   let calls=[];
@@ -1691,6 +1716,8 @@ function bellPanelHtml(feed,seen){
       return '<div class="bitem'+(un?' unread':'')+'" onclick="'+open+'"><b>\u260e Missed call \u2014 '+esc(x.name)+'</b><small>'+fmtPhone(x.from)+(x.vm?' \u00b7 left a voicemail':'')+' \u00b7 '+(ag?esc(ag.name):'unassigned')+' \u00b7 '+callbackRelTime(x.ts)+' \u2014 no callback yet</small></div>';
     }
     if(x.reply)return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>\ud83d\udcac Text reply \u2014 '+esc(x.name)+'</b><small>\u201c'+esc(x.source)+'\u201d \u00b7 '+(ag?esc(ag.name):'unassigned')+' \u00b7 '+callbackRelTime(x.ts)+' \u2014 not answered yet</small></div>';
+    if(x.dealAssign){const od=x.id?"bellOpen('"+x.id+"')":"(function(){var p=document.getElementById('bellpanel');if(p)p.style.display='none';openDeal('"+x.dealId+"')})()";
+      return '<div class="bitem'+(un?' unread':'')+'" onclick="'+od+'"><b>\ud83d\udce5 Added to a lead \u2014 '+esc(x.name)+'</b><small>'+esc(x.source||'')+' \u00b7 '+fdate(x.ts)+'</small></div>';}
     return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>'+(x.assignedNew?'\ud83d\udce5 Lead assigned \u2014 ':x.web?(x.again?'New website inquiry \u2014 ':'New lead submitted \u2014 '):'')+esc(x.name)+'</b><small>'+esc(x.source||'lead')+' \u00b7 '+(x.assignedNew&&ag?'to '+esc(ag.name):'assigned to '+esc(ag?ag.name:'unassigned'))+' \u00b7 '+fdate(x.ts)+'</small></div>';
   }).join('');
   return h;
@@ -1723,7 +1750,7 @@ function bellAnnounce(feed){
   const fresh=feed.filter(x=>(x.ts||'')>_bellTop);_bellTop=top;
   const x=fresh[0];if(!x)return;
   bellChime();
-  const msg=x.hot?'Missed call: '+x.name:x.reply?'Text reply from '+x.name+': '+x.source:(x.assignedNew?'Lead assigned: ':x.again?'New website inquiry: ':'New lead submitted: ')+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':'');
+  const msg=x.hot?'Missed call: '+x.name:x.reply?'Text reply from '+x.name+': '+x.source:x.dealAssign?'Added to a lead: '+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':''):(x.assignedNew?'Lead assigned: ':x.again?'New website inquiry: ':'New lead submitted: ')+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':'');
   try{const el=document.getElementById('toast');el.textContent='\ud83d\udd14 '+msg;el.style.display='block';el.style.cursor='pointer';
     el.onclick=function(){el.style.display='none';el.onclick=null;el.style.cursor='';if(x.id)go('client',x.id)};
     clearTimeout(el._t);el._t=setTimeout(()=>{el.style.display='none';el.onclick=null;el.style.cursor=''},9000)}catch(e){}
@@ -5621,13 +5648,13 @@ function saveDeal(id){
   const d=D(id);const g=x=>document.getElementById(x);
   d.type=g('dd-type').value;
   const newAgent=g('dd-agent').value;
-  if(newAgent!==d.agentId){logAct(d.id,d.clientId,'Reassigned deal from '+U(d.agentId).name+' to '+U(newAgent).name+'.');d.agentId=newAgent;}
+  if(newAgent!==d.agentId){logAct(d.id,d.clientId,'Reassigned deal from '+U(d.agentId).name+' to '+U(newAgent).name+'.');d.agentId=newAgent;d.assignedAt=new Date().toISOString();d.assignedBy=(me.id==='admin'?realUid():me.id);}
   {const co=[].slice.call(document.querySelectorAll('input[name=dd-co]:checked')).map(x=>x.value).filter(x=>x&&x!==d.agentId);
    const oldCo=(d.coAgents||[]).slice();
    const added=co.filter(x=>oldCo.indexOf(x)<0),removed=oldCo.filter(x=>co.indexOf(x)<0);
    d.coAgents=co;
-   if(added.length)logAct(d.id,d.clientId,'Added co-assignee'+(added.length>1?'s':'')+': '+added.map(x=>U(x).name).join(', ')+'.');
-   if(removed.length)logAct(d.id,d.clientId,'Removed co-assignee'+(removed.length>1?'s':'')+': '+removed.map(x=>U(x).name).join(', ')+'.');}
+   if(added.length){d.coAt=d.coAt||{};const _n=new Date().toISOString();added.forEach(x=>{d.coAt[x]=_n;});logAct(d.id,d.clientId,'Added co-assignee'+(added.length>1?'s':'')+': '+added.map(x=>U(x).name).join(', ')+'.');}
+   if(removed.length){if(d.coAt)removed.forEach(x=>{delete d.coAt[x];});logAct(d.id,d.clientId,'Removed co-assignee'+(removed.length>1?'s':'')+': '+removed.map(x=>U(x).name).join(', ')+'.');}}
   d.propInterest=g('dd-prop').value;
   if(!hideMoney()){d.revenue=parseFloat(g('dd-rev').value)||0;d.budget=parseFloat(g('dd-bud').value)||0;d.down=parseFloat(g('dd-down').value)||0;d.closeDate=g('dd-close').value;}
   d.titleOffice=g('dd-title').value;
@@ -5840,6 +5867,7 @@ function saveNewDeal(){
   const d={id:uid('d'),clientId:g('md-client')||null,pipe,type:g('md-type'),stage:0,agentId:g('md-agent'),propertyId:g('md-prop')||null,hist:[{s:0,at:new Date().toISOString()}],
     propInterest:g('md-pi')||(g('md-prop')?P(g('md-prop')).address:''),budget:0,down:0,closeDate:'',titleOffice:'',revenue:parseFloat(g('md-rev'))||0,createdAt:new Date().toISOString()};
   if(!d.clientId&&!isCost(pipe)){toast('Pick a client for this pipeline');return}
+  {const meId=(me.id==='admin'?realUid():me.id); if(d.agentId){d.assignedAt=d.createdAt;d.assignedBy=meId;}}
   S.deals.push(d);_pbAfter(d);if(pipe==='h2m_of')try{ensureOfStageTasks(d,0);}catch(e){}logAct(d.id,d.clientId,'Deal opened in '+PIPES[pipe].name+' — '+d.type+'.');
   /* a new deal on a parked or past client puts them back in play automatically */
   if(d.clientId){const cc=C(d.clientId);
