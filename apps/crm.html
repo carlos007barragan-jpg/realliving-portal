@@ -6779,6 +6779,7 @@ const SC_AGENTS={
    texts the lead, so the agent never answers over someone who took the lead over. Turning it
    back on hands the lead back to the agent. The server follows the same rule. */
 const SC_AUTO={sofia:1,max:1};
+const SC_WRITE={sofia:1,max:1,leo:1}; /* agents whose suggestions are written from the conversation and notes */
 function scTaken(c){
   const at=(c.sc&&c.sc.onAt)||'';
   return S.touches.some(t=>t.clientId===c.id&&t.kind==='text_out'&&!t.bot&&String(t.ts)>at);
@@ -7057,7 +7058,7 @@ async function scAskAI(c,st,msgs){
     /* Buyer and seller leads (Sofia, Max, or no agent yet): three replies written from the real
        conversation, the notes on the profile and the homes available, in the sender's own name.
        Other agents keep the playbook-based writer. */
-    const live=!st.agent||SC_AUTO[st.agent];
+    const live=!st.agent||SC_WRITE[st.agent];
     const res=live
       ? await fetch(SUPABASE_URL+'/functions/v1/agent-reply?suggest=1',{method:'POST',
           headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
@@ -7146,7 +7147,7 @@ function vScThread(c){
   const noConsent=!c.smsOptOut&&scConsent(c)===false;
   if(canSend&&c.phone&&!c.smsOptOut&&!noConsent){
     let sug=scSuggest(c,st,msgs), tag='';
-    if((st.on||!st.agent||SC_AUTO[st.agent])&&!scLocal()){
+    if((st.on||!st.agent||SC_WRITE[st.agent])&&!scLocal()){
       const k=scAiKey(c,st,msgs), r=SC_AI[k];
       if(r&&r.replies){sug=r.replies;tag=' \u00b7 written from this conversation and the notes'}
       else if(r&&r.failed){tag=' \u00b7 scripted (AI unavailable)'}
@@ -7856,7 +7857,8 @@ function scFollowUps(){
 function scFuAgo(d){return d<1?'today':(d<2?'1 day':Math.floor(d)+' days')}
 function scFuText(cid){
   const c=C(cid);if(!c)return;
-  if(!scDraft[cid]&&!c.smsOptOut&&scConsent(c)!==false){const s=scSuggest(c,scState(c),scMsgs(cid));scDraft[cid]=s[0]||''}
+  /* Carlos, 2026-12-21: the message box is left as it is. Nothing is typed in for the person;
+     the suggestions under the thread are there to tap if they want one. */
   go('client',cid);
   setTimeout(()=>{const el=document.getElementById('sc-in');if(el){el.scrollIntoView({block:'center'});el.focus();scAfter()}},60);
 }
@@ -7948,7 +7950,8 @@ function vScFollow(home){
   const cap=tab==='today'?SC_FU_DAILY:60, lim=Math.min(cap,scFuMore?cap:(home?5:8));
   rows.slice(0,lim).forEach(x=>{
     const k=SC_FU_KIND[x.kind], a=x.st.agent?SC_AGENTS[x.st.agent]:null, stop=!!x.c.smsOptOut||scConsent(x.c)===false;
-    const sug=x.c.smsOptOut?'Replied STOP. Call only.':stop?'Did not agree to texts. Call only.':(scDraft[x.c.id]||scSuggest(x.c,x.st,scMsgs(x.c.id))[0]||'');
+    const ln=S.acts.filter(a=>a.clientId===x.c.id&&a.text&&!/^(Incoming|Outgoing) text|^Super Chat:|^Task |^Automatic first text/.test(a.text)).sort((a,b)=>String(b.ts).localeCompare(String(a.ts)))[0];
+    const sug=x.c.smsOptOut?'Replied STOP. Call only.':stop?'Did not agree to texts. Call only.':(ln?'Last note: '+ln.text:(x.c.notes?'Note: '+x.c.notes:'No notes on this lead yet.'));
     const since=x.last?(NOW()-new Date(x.last.ts))/864e5:0;
     const when=x.kind==='reply'?'replied '+scFuAgo(x.age)+(x.age<1?'':' ago')
       :x.kind==='due'?'last contact '+scFuAgo(since)+(since<1?'':' ago')
@@ -7956,7 +7959,7 @@ function vScFollow(home){
     h+='<div class="sc-item sc-fu" onclick="go(\'client\',\''+x.c.id+'\')">'+
       '<div style="flex:1;min-width:0"><div class="sc-iname">'+esc(x.c.name)+' <span class="sc-wait" style="color:'+k[1]+';border-color:'+k[1]+'">'+k[0]+'</span>'+
         '<small class="sc-fu-when">'+when+(!home&&mgr&&!who?' · '+esc(x.owner?U(x.owner).name.split(' ')[0]:'Unassigned'):'')+(a?' · '+a.line:'')+'</small></div>'+
-      '<div class="sc-isnip">'+(x.kind==='reply'&&x.last?'They said: “'+esc(String(x.last.body).slice(0,90))+'”':'Suggested: '+esc(String(sug).slice(0,120)))+'</div></div>'+
+      '<div class="sc-isnip">'+(x.kind==='reply'&&x.last?'They said: “'+esc(String(x.last.body).slice(0,90))+'”':esc(String(sug).slice(0,140)))+'</div></div>'+
       '<div class="sc-fu-acts">'+(stop?'':'<button class="btn small" onclick="event.stopPropagation();scFuText(\''+x.c.id+'\')">Text</button>')+
         '<a class="btn ghost small" href="tel:'+esc(String(x.c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
         '<button class="btn ghost small" onclick="event.stopPropagation();scFuLater(\''+x.c.id+'\')" title="Hide for 3 days">Later</button></div></div>';
