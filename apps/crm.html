@@ -640,6 +640,9 @@ select.tfilter{padding:7px 9px}
 .sc-fu-sum{font-size:12px;font-weight:600;margin-left:6px}
 .sc-fu-done{font-size:12px;color:var(--mut);margin-right:8px}
 .sc-fu-when{font-weight:400;color:var(--mut);margin-left:8px;font-size:11.5px}
+.sc-wq-who{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:6px;background:var(--panel2);color:var(--ink);border:1px solid var(--line2)}
+.sc-wq-st{font-size:11.5px;margin-top:3px;color:var(--mut)}
+.sc-wq-st b{color:var(--red)}
 .sc-fu-acts{display:flex;gap:6px;flex:none;align-items:center}
 .sc-fu-acts a.btn{text-decoration:none}
 .sc-fu-more{padding:11px 16px;text-align:center;font-size:12.5px;font-weight:600;color:var(--mut);cursor:pointer;border-top:1px solid var(--line)}
@@ -1955,7 +1958,7 @@ function vDash(){
   let h='';
   if(me.role!=='owner'){
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vScWaiting(true)+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
   }
   const T=S.targets;
   if(me.role==='owner'){
@@ -1977,7 +1980,7 @@ function vDash(){
     if(dashTab!=='perf'){
     /* ===== TODAY — action board ===== */
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vScWaiting(true)+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
     h+=vAttention();
     h+=vOwnerAssists();
     h+=vMyDesk();
@@ -7056,6 +7059,10 @@ function vScThread(c){
       ? '<b>'+ag.name+'</b> is on for this lead but switched off for the whole team on the Super Chat page, so nothing is prepared or sent.'
       : st.on
       ? '<b style="color:'+ag.color+'">'+ag.name+'</b> is on for this lead and prepares replies below. Nothing sends until a person taps Send.'
+      : (c.sc&&c.sc.hold&&!msgs.some(m=>m.kind==='text_out'&&!m.bot&&String(m.ts)>String(c.sc.hold)))
+      ? '<b style="color:var(--red)">Waiting on a person.</b> '+ag.name+' handed this lead off and stays quiet until someone on the team texts or calls.'
+      : SC_AUTO[st.agent]&&msgs.some(m=>m.via==='agent')&&!(c.sc&&c.sc.on===false)
+      ? '<b style="color:'+ag.color+'">'+ag.name+'</b> answers this lead\u2019s texts automatically between 9am and 8pm. You can still reply here yourself.'
       : '<b>'+ag.name+'</b> is off for this lead. Replies here are all yours.')+'</div>';
   h+='<div class="sc-thread" id="sc-thread">';
   if(!msgs.length)h+='<div class="sc-empty">No text messages with this contact yet.</div>';
@@ -7806,6 +7813,48 @@ function scFuDone(who){
   const d=scDemo();Object.keys(d).forEach(k=>d[k].msgs.forEach(add));
   return Object.keys(ids).length;
 }
+/* ---------- replied, nobody answered ----------
+   Carlos, 2026-12-21: one queue on the dashboard of everyone who texted us and has had no answer
+   back, showing who the lead is assigned to and which agent has it. Owners and managers see the
+   whole team; an agent sees their own. A handoff from the automatic agent shows as waiting on
+   the assigned person, because the agent stays quiet until that person texts or calls. */
+let scWqMore=false;
+const SC_AUTO={sofia:1,max:1}; /* the agents that send on their own (agent-reply function) */
+function scWqRows(){
+  const mgr=me.role!=='agent', mine=me.id==='admin'?realUid():me.id;
+  return scFollowUps().filter(x=>x.kind==='reply'&&!x.c.smsOptOut&&(mgr||x.owner===mine)).sort((a,b)=>b.age-a.age);
+}
+function scWqHandled(cid){
+  const c=C(cid);if(!c)return;
+  c.sc=Object.assign({},c.sc||{},{handledAt:new Date().toISOString()});
+  logAct(null,cid,'Text reply marked handled from the waiting queue.');save();refresh();toast('Marked handled');
+}
+function vScWaiting(home){
+  const rows=scWqRows(); if(!rows.length)return '';
+  const mgr=me.role!=='agent';
+  const per={};rows.forEach(x=>{per[x.owner||'']=(per[x.owner||'']||0)+1});
+  let h='<div class="card" style="margin-top:14px;padding:0" id="sc-waitq"><div class="sc-lhead"><b>Replied and waiting on us</b>'+
+    '<span class="sc-wait">'+rows.length+'</span><span class="spacer" style="flex:1"></span>'+
+    (mgr?'<small style="color:var(--mut);font-size:11.5px">'+Object.keys(per).sort((a,b)=>per[b]-per[a]).map(u=>esc(u?U(u).name.split(' ')[0]:'Unassigned')+' '+per[u]).join(' · ')+'</small>':'')+'</div>';
+  const lim=scWqMore?60:(home?8:12);
+  rows.slice(0,lim).forEach(x=>{
+    const c=x.c, a=x.st.agent?SC_AGENTS[x.st.agent]:null, own=x.owner?U(x.owner).name.split(' ')[0]:'Unassigned';
+    const hold=c.sc&&c.sc.hold, off=c.sc&&c.sc.on===false;
+    const st=hold?'<b>Waiting on '+esc(own)+'.</b> '+(a?a.name:'The agent')+' handed this off '+scFuAgo((NOW()-new Date(hold))/864e5)+((NOW()-new Date(hold))/864e5<1?'':' ago')+' and stays quiet until '+esc(own)+' texts or calls.'
+      :off||!a?'<b>Needs a person.</b> No agent is answering this lead.'
+      :!SC_AUTO[x.st.agent]?'<b>Needs a person.</b> '+a.name+' only suggests replies for now and does not send on its own.'
+      :(a.name+' answers this lead automatically between 9am and 8pm. If this has sat more than a few minutes, reply yourself.');
+    h+='<div class="sc-item sc-fu" onclick="go(\'client\',\''+c.id+'\')">'+
+      '<div style="flex:1;min-width:0"><div class="sc-iname">'+esc(c.name)+'<span class="sc-wq-who">'+esc(own)+'</span>'+(a?'<span class="sc-wq-who" style="color:'+a.color+';border-color:'+a.color+'">'+a.name+'</span>':'')+
+        '<small class="sc-fu-when">replied '+scFuAgo(x.age)+(x.age<1?'':' ago')+'</small></div>'+
+      '<div class="sc-isnip">They said: \u201c'+esc(String(x.last.body).slice(0,110))+'\u201d</div><div class="sc-wq-st">'+st+'</div></div>'+
+      '<div class="sc-fu-acts"><button class="btn small" onclick="event.stopPropagation();scFuText(\''+c.id+'\')">Text</button>'+
+        '<a class="btn ghost small" href="tel:'+esc(String(c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
+        '<button class="btn ghost small" onclick="event.stopPropagation();scWqHandled(\''+c.id+'\')" title="Someone already answered another way">Handled</button></div></div>';
+  });
+  if(rows.length>lim)h+='<div class="sc-fu-more" onclick="scWqMore=true;refresh()">Show all '+rows.length+'</div>';
+  return h+'</div>';
+}
 function vScFollow(home){
   const all=scFollowUps(), mgr=me.role!=='agent', mine=me.id==='admin'?realUid():me.id;
   const who=home?mine:(mgr?scFuWho:mine);
@@ -7859,7 +7908,7 @@ function vSuperChat(){
   let h='<div class="sect-head"><h1 style="font-size:24px">Super Chat</h1><span class="spacer"></span>'+
     (scLocal()?'<span class="tag" style="border-color:var(--amber);color:var(--amber);margin-right:10px">Sandbox · sample conversations, nothing is sent</span>':'')+
     '<button class="sc-sw'+(scTeam().master?' on':'')+'" '+(scCanAdmin()?'':'disabled ')+'onclick="scSetTeam(\'master\')" title="Master switch for every agent"><span class="sc-knob"></span><span class="sc-swl">'+(scTeam().master?'All agents on':'All agents off')+'</span></button></div>';
-  if(me.role!=='marketing')h+=vNinaDesk()+vScFollow();
+  if(me.role!=='marketing')h+=vScWaiting()+vNinaDesk()+vScFollow();
   h+='<div class="sc-agents">'+Object.keys(SC_AGENTS).map(k=>{
     const a=SC_AGENTS[k], cv=all.filter(x=>x.st.agent===k);
     const on=cv.filter(x=>x.st.on).length, wait=cv.filter(x=>x.waiting).length;
