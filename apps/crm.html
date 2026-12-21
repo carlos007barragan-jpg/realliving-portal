@@ -6742,6 +6742,21 @@ const SC_AGENTS={
   nina:{name:'Nina',role:'Setter',line:'ASAP Lending borrowers',color:'#B08A36',goal:'Loan call'},
   grace:{name:'Grace',role:'Coordinator',line:'Real Living clients',color:'#6B6FA8',goal:'Next file item'}
 };
+/* The agents that send on their own (agent-reply function). For these the lead switch is the
+   real control (Carlos, 2026-12-21): on by default, and it turns itself off the moment a person
+   texts the lead, so the agent never answers over someone who took the lead over. Turning it
+   back on hands the lead back to the agent. The server follows the same rule. */
+const SC_AUTO={sofia:1,max:1};
+function scTaken(c){
+  const at=(c.sc&&c.sc.onAt)||'';
+  return S.touches.some(t=>t.clientId===c.id&&t.kind==='text_out'&&!t.bot&&String(t.ts)>at);
+}
+function scTookOver(c){
+  const st=scState(c);if(!st.agent||!SC_AUTO[st.agent]||!st.leadOn)return false;
+  c.sc=Object.assign({},c.sc||{},{agent:st.agent,on:false});
+  logAct(null,c.id,'Super Chat: '+SC_AGENTS[st.agent].name+' switched off for this lead because '+(me.name||'a team member').split(' ')[0]+' took over the texts.');
+  return true;
+}
 const SC_PIPE_AGENT={h2m_of:'sofia',h2m_of_sell:'max',h2m_acq:'max',h2m_dispo:'leo',asap:'nina',rl_buy:'grace',rl_list:'grace'};
 let SC_DEMO=null, scFilter='all', scDraft={};
 function scLocal(){return !(sb&&SEAT_ID)}
@@ -6786,7 +6801,10 @@ function scState(c){
   if(!agent&&/^ASAP Lending/i.test(c.source||''))agent='nina';
   /* leads reached by an owner-finance bulk text belong to Sofia even before they have a deal */
   if(!agent&&S.touches.some(t=>t.clientId===c.id&&/^of-/.test(t.camp||'')))agent='sofia';
-  const leadOn=!!agent&&(c.sc&&typeof c.sc.on==='boolean'?c.sc.on:!!(d&&d.on));
+  const hold=c.sc&&c.sc.hold&&!(c.sc.onAt&&String(c.sc.onAt)>String(c.sc.hold));
+  const leadOn=!!agent&&(SC_AUTO[agent]&&!d
+    ? !(c.sc&&c.sc.on===false)&&!hold&&!scTaken(c)
+    : (c.sc&&typeof c.sc.on==='boolean'?c.sc.on:!!(d&&d.on)));
   return {agent:agent,leadOn:leadOn,on:leadOn&&scEnabled(agent)};
 }
 /* Team-wide switches, kept with the other team settings so they sync to everyone:
@@ -7002,9 +7020,17 @@ function scAiGet(c,st,msgs){const r=SC_AI[scAiKey(c,st,msgs)];return r&&r.replie
 async function scAskAI(c,st,msgs){
   const k=scAiKey(c,st,msgs); if(SC_AI[k])return; SC_AI[k]={pending:true};
   try{
-    const pb=SC_PLAYBOOKS[st.agent];
+    const pb=SC_PLAYBOOKS[st.agent]||SC_PLAYBOOKS.sofia;
     const {data:{session}}=await sb.auth.getSession();
-    const res=await fetch(SUPABASE_URL+'/functions/v1/superchat',{method:'POST',
+    /* Buyer and seller leads (Sofia, Max, or no agent yet): three replies written from the real
+       conversation, the notes on the profile and the homes available, in the sender's own name.
+       Other agents keep the playbook-based writer. */
+    const live=!st.agent||SC_AUTO[st.agent];
+    const res=live
+      ? await fetch(SUPABASE_URL+'/functions/v1/agent-reply?suggest=1',{method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
+          body:JSON.stringify({clientId:c.id,as:String((me.id==='admin'?U(realUid()).name:me.name)||'').split(' ')[0]})})
+      : await fetch(SUPABASE_URL+'/functions/v1/superchat',{method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
       body:JSON.stringify({clientId:c.id,agent:st.agent,playbook:{goal:pb.goal,rules:pb.rules,handoff:pb.handoff,facts:pb.facts.map(f=>({k:f.k,label:f.label,ask:f.ask,goal:!!f.goal}))}})});
     const out=await res.json();
@@ -7055,7 +7081,12 @@ function vScThread(c){
   h+='<select class="sc-agent" onchange="scSetAgent(\''+c.id+'\',this.value)" title="Which agent works this lead"><option value="">No agent</option>'+
     Object.keys(SC_AGENTS).map(k=>'<option value="'+k+'"'+(st.agent===k?' selected':'')+'>'+SC_AGENTS[k].name+' · '+SC_AGENTS[k].role+'</option>').join('')+'</select>';
   h+='<button class="sc-sw'+(st.leadOn?' on':'')+'" '+(ag?'':'disabled ')+'onclick="scToggle(\''+c.id+'\')" title="'+(ag?'Turn the agent on or off for this lead':'Pick an agent first')+'"><span class="sc-knob"></span><span class="sc-swl">'+(st.leadOn?'Agent on':'Agent off')+'</span></button></div>';
-  if(ag)h+='<div class="sc-note">'+(st.leadOn&&!st.on
+  if(ag&&SC_AUTO[st.agent]&&!scDemo()[c.id])h+='<div class="sc-note">'+(st.leadOn
+      ? '<b style="color:'+ag.color+'">'+ag.name+'</b> answers this lead\u2019s texts automatically between 9am and 8pm. Send a text yourself or flip the switch and '+ag.name+' stops.'
+      : (c.sc&&c.sc.hold&&!(c.sc.onAt&&String(c.sc.onAt)>String(c.sc.hold)))
+      ? '<b style="color:var(--red)">Waiting on a person.</b> '+ag.name+' handed this lead off and is off. Flip the switch to hand it back.'
+      : '<b>'+ag.name+'</b> is off for this lead and will not send anything. Replies are all yours. Flip the switch to hand it back.')+'</div>';
+  else if(ag)h+='<div class="sc-note">'+(st.leadOn&&!st.on
       ? '<b>'+ag.name+'</b> is on for this lead but switched off for the whole team on the Super Chat page, so nothing is prepared or sent.'
       : st.on
       ? '<b style="color:'+ag.color+'">'+ag.name+'</b> is on for this lead and prepares replies below. Nothing sends until a person taps Send.'
@@ -7083,11 +7114,11 @@ function vScThread(c){
   const noConsent=!c.smsOptOut&&scConsent(c)===false;
   if(canSend&&c.phone&&!c.smsOptOut&&!noConsent){
     let sug=scSuggest(c,st,msgs), tag='';
-    if(st.on&&!scLocal()){
+    if((st.on||!st.agent||SC_AUTO[st.agent])&&!scLocal()){
       const k=scAiKey(c,st,msgs), r=SC_AI[k];
-      if(r&&r.replies){sug=r.replies;tag=' \u00b7 written by AI'}
+      if(r&&r.replies){sug=r.replies;tag=' \u00b7 written from this conversation and the notes'}
       else if(r&&r.failed){tag=' \u00b7 scripted (AI unavailable)'}
-      else{tag=' \u00b7 '+ag.name+' is writing\u2026';scAskAI(c,st,msgs)}
+      else{tag=' \u00b7 writing from the conversation\u2026';scAskAI(c,st,msgs)}
     }
     SC_LAST[c.id]=sug;
     h+='<div class="sc-sugl">Suggested replies'+(ag&&st.on?' from '+ag.name:'')+tag+'</div><div class="sc-sugs">'+
@@ -7165,7 +7196,7 @@ function scSetAgent(cid,k){
 }
 function scToggle(cid){
   const c=C(cid);if(!c)return;const st=scState(c);if(!st.agent)return;
-  c.sc=Object.assign({},c.sc||{},{agent:st.agent,on:!st.leadOn});
+  c.sc=Object.assign({},c.sc||{},{agent:st.agent,on:!st.leadOn},!st.leadOn?{onAt:new Date().toISOString(),hold:null}:{});
   if(scLocal()&&scDemo()[cid])scDemo()[cid].on=!st.leadOn;
   logAct(null,cid,'Super Chat: '+SC_AGENTS[st.agent].name+' turned '+(st.leadOn?'off':'on')+' for this lead.');
   save();refresh();toast(SC_AGENTS[st.agent].name+' is '+(st.leadOn?'off':'on')+' for '+c.name+(!st.leadOn&&!scEnabled(st.agent)?' (still off for the team)':''));
@@ -7183,7 +7214,7 @@ async function scSend(cid,via){
     const num=String(c.phone||'').replace(/[^\d+]/g,'');
     if(scLocal()){ (scDemo()[cid]=scDemo()[cid]||{agent:scState(c).agent,on:false,msgs:[]}).msgs.push({id:'scd'+Date.now(),clientId:cid,ts:ts,kind:'text_out',body:body,agentId:who,via:'phone'}); }
     else{ S.touches.push({id:uid('t'),clientId:cid,agentId:who,ts:ts,kind:'text_out',body:body.slice(0,500),via:'phone'});
-      logAct(null,cid,'Outgoing text (sent from own phone) — "'+body.slice(0,160)+'"');save(); }
+      logAct(null,cid,'Outgoing text (sent from own phone) — "'+body.slice(0,160)+'"');scTookOver(c);save(); }
     delete scDraft[cid];delete SC_TRO[cid];
     try{window.open('sms:'+num+'?&body='+encodeURIComponent(body),'_self')}catch(e){}
     refresh();toast('Opened your Messages app');return;
@@ -7194,8 +7225,10 @@ async function scSend(cid,via){
   }
   const btn=document.querySelector('.sc-send');if(btn)btn.disabled=true;
   try{
+    const wasOn=scTookOver(c);
     await twilioAction({action:'sms',to:c.phone,body:body,clientId:cid});
-    delete scDraft[cid];delete SC_TRO[cid];refresh();toast('Text sent to '+c.name);
+    if(wasOn)save();
+    delete scDraft[cid];delete SC_TRO[cid];refresh();toast('Text sent to '+c.name+(wasOn?'. The agent is now off for this lead.':''));
   }catch(e){ if(btn)btn.disabled=false; toast(String(e.message||e)); }
 }
 /* ---------- team view ---------- */
@@ -7819,7 +7852,6 @@ function scFuDone(who){
    whole team; an agent sees their own. A handoff from the automatic agent shows as waiting on
    the assigned person, because the agent stays quiet until that person texts or calls. */
 let scWqMore=false;
-const SC_AUTO={sofia:1,max:1}; /* the agents that send on their own (agent-reply function) */
 function scWqRows(){
   const mgr=me.role!=='agent', mine=me.id==='admin'?realUid():me.id;
   return scFollowUps().filter(x=>x.kind==='reply'&&!x.c.smsOptOut&&(mgr||x.owner===mine)).sort((a,b)=>b.age-a.age);
@@ -7839,9 +7871,9 @@ function vScWaiting(home){
   const lim=scWqMore?60:(home?8:12);
   rows.slice(0,lim).forEach(x=>{
     const c=x.c, a=x.st.agent?SC_AGENTS[x.st.agent]:null, own=x.owner?U(x.owner).name.split(' ')[0]:'Unassigned';
-    const hold=c.sc&&c.sc.hold, off=c.sc&&c.sc.on===false;
-    const st=hold?'<b>Waiting on '+esc(own)+'.</b> '+(a?a.name:'The agent')+' handed this off '+scFuAgo((NOW()-new Date(hold))/864e5)+((NOW()-new Date(hold))/864e5<1?'':' ago')+' and stays quiet until '+esc(own)+' texts or calls.'
-      :off||!a?'<b>Needs a person.</b> No agent is answering this lead.'
+    const hold=c.sc&&c.sc.hold&&!(c.sc.onAt&&String(c.sc.onAt)>String(c.sc.hold))?c.sc.hold:null, off=!x.st.leadOn;
+    const st=hold?'<b>Waiting on '+esc(own)+'.</b> '+(a?a.name:'The agent')+' handed this off '+scFuAgo((NOW()-new Date(hold))/864e5)+((NOW()-new Date(hold))/864e5<1?'':' ago')+' and is off for this lead until someone turns its switch back on.'
+      :off||!a?'<b>Needs '+esc(own==='Unassigned'?'a person':own)+'.</b> '+(a&&SC_AUTO[x.st.agent]?a.name+' is off for this lead because a person took it over.':'No agent is answering this lead.')
       :!SC_AUTO[x.st.agent]?'<b>Needs a person.</b> '+a.name+' only suggests replies for now and does not send on its own.'
       :(a.name+' answers this lead automatically between 9am and 8pm. If this has sat more than a few minutes, reply yourself.');
     h+='<div class="sc-item sc-fu" onclick="go(\'client\',\''+c.id+'\')">'+
