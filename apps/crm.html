@@ -29,7 +29,14 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){
   // When the new worker takes control, reload once so every open tab jumps to fresh code.
   var _reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){
-    if(_reloaded) return; _reloaded=true; window.location.reload();
+    /* 2026-12-21: never reload under someone who is typing. A guest filling in the intake sheet,
+       or anyone with the cursor in a field, keeps their page until they are done. */
+    (function tryReload(){
+      if(_reloaded) return;
+      var a=document.activeElement;
+      if(document.getElementById('guest-sheet')||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))){setTimeout(tryReload,5000);return}
+      _reloaded=true; window.location.reload();
+    })();
   });
 });}
 </script>
@@ -5815,8 +5822,17 @@ function mOfIntake(cid){
 function saveOfIntake(cid){
   const c=C(cid); if(!c)return;
   const g=x=>{const el=document.getElementById(x);return el?String(el.value).trim():'';};
-  c.lang=g('of-lang')||'en'; c.dob=g('of-dob'); c.coDob=g('of-codob');
-  c.ofb={
+  /* 2026-12-21: this form used to replace the whole intake with what was on screen, so a form
+     that had been sitting open (or opened before the guest sheet came in) wiped newer answers.
+     Now a field is written only if the person changed it in this form; the rest is kept. */
+  const ch=x=>{const el=document.getElementById(x);if(!el)return false;
+    if(el.tagName==='SELECT')return [].some.call(el.options,o=>o.selected!==o.defaultSelected);
+    if(el.type==='checkbox')return el.checked!==el.defaultChecked;
+    return el.value!==el.defaultValue};
+  const prev=c.ofb||{}, had=Object.keys(prev).length>0;
+  if(!had||ch('of-lang'))c.lang=g('of-lang')||'en';
+  if(!had||ch('of-dob'))c.dob=g('of-dob'); if(!had||ch('of-codob'))c.coDob=g('of-codob');
+  const form={
     bestt:g('of-bestt'),adults:g('of-adults'),kids:g('of-kids'),pets:g('of-pets'),
     employer:g('of-employer'),position:g('of-position'),emptime:g('of-emptime'),coemp:g('of-coemp'),
     income:g('of-income'),income2:g('of-income2'),
@@ -5828,10 +5844,16 @@ function saveOfIntake(cid){
     timeline:g('of-timeline'),now:g('of-now'),motive:g('of-motive'),other:g('of-other'),
     qdown:g('of-qdown'),qmonthly:g('of-qmonthly'),qprice:g('of-qprice'),homes:g('of-homes'),
     outcome:g('of-outcome'),next:g('of-next'),nextdate:g('of-nextdate'),notes:g('of-notes'),
-    consent:!!(document.getElementById('of-consent')||{}).checked,
-    updatedAt:new Date().toISOString(),updatedBy:(me.id==='admin'?realUid():me.id)
+    consent:!!(document.getElementById('of-consent')||{}).checked
   };
-  logAct(null,cid,'Owner Finance buyer intake '+(ofbComplete(c).done?'completed':'updated')+'.');
+  const next=Object.assign({},prev), wrote=[];
+  Object.keys(form).forEach(k=>{
+    const changed=k==='incomeDocs'?[].some.call(document.querySelectorAll('input[name=of-docs]'),x=>x.checked!==x.defaultChecked):ch('of-'+k);
+    if(!had||!(k in prev)||changed){if(had&&changed)wrote.push(k);next[k]=form[k]}
+  });
+  next.updatedAt=new Date().toISOString();next.updatedBy=(me.id==='admin'?realUid():me.id);
+  c.ofb=next;
+  logAct(null,cid,'Owner Finance buyer intake '+(ofbComplete(c).done?'completed':'updated')+'.'+(wrote.length?' Changed: '+wrote.join(', ')+'.':''));
   save();closeAll();go('client',cid);toast('Intake saved');
 }
 function mAddDeal(pipe,clientId){
@@ -7736,8 +7758,28 @@ function guestCheckIn(cid,apptId){
   if(!(c.guest&&c.guest.inAt&&gsDay(c.guest.inAt)===gsDay()))logAct(null,cid,'Checked in at the office by '+(U(by).name||'the team')+'.');
   c.guest=Object.assign({},c.guest||{},{inAt:now,inBy:by,apptId:apptId||null});
   save();
-  GS={cid:cid,lang:c.lang==='es'?'es':'en',done:false,by:by,vals:{}};
+  GS={cid:cid,lang:c.lang==='es'?'es':'en',done:false,by:by,vals:{},touched:{}};
+  /* If a sheet for this guest was started on this device and never sent (closed, reopened,
+     the page reloaded), bring back what they typed instead of starting over. */
+  try{const d=JSON.parse(localStorage.getItem('rl_gs_'+cid)||'null');
+    if(d&&d.vals&&Date.now()-d.at<12*36e5){GS.vals=d.vals;GS.touched=d.touched||{};if(d.lang)GS.lang=d.lang}}catch(_e){}
   guestRender();
+}
+/* The newest copy of one contact from the cloud, so a form on a device that has been sitting
+   open does not save over newer information. Skipped when this device has its own unsent edits. */
+async function pullClient(cid){
+  if(!(sb&&SEAT_ID))return;
+  const i=S.clients.findIndex(x=>x.id===cid);if(i<0)return;
+  if(_snap.clients&&_snap.clients[cid]&&_snap.clients[cid]!==snapKey(S.clients[i]))return;
+  try{
+    const r=await Promise.race([sb.from('records').select('data').eq('collection','clients').eq('id',cid).eq('deleted',false).maybeSingle(),new Promise(res=>setTimeout(()=>res(null),2500))]);
+    const d=r&&r.data&&r.data.data;
+    if(d&&d.id===cid&&snapKey(S.clients[i])!==snapKey(d)){S.clients[i]=d;(_snap.clients=_snap.clients||{})[cid]=snapKey(d)}
+  }catch(_e){}
+}
+function guestDraft(){
+  if(!GS||GS.done)return;guestKeep();
+  try{localStorage.setItem('rl_gs_'+GS.cid,JSON.stringify({vals:GS.vals,touched:GS.touched,lang:GS.lang,at:Date.now()}))}catch(_e){}
 }
 function guestWalkIn(){
   const name=(prompt('Guest\u2019s name')||'').trim();if(!name)return;
@@ -7754,11 +7796,14 @@ function guestKeep(){ /* hold what is typed across a language switch */
   v.docs=[].slice.call(document.querySelectorAll('#guest-sheet input[name=gs-docs]:checked')).map(x=>x.value);
   GS.vals=v;
 }
-function guestLang(l){guestKeep();GS.lang=l;guestRender()}
+function guestLang(l){guestKeep();GS.lang=l;guestDraft();guestRender()}
 function guestRender(){
   if(!GS)return;const c=C(GS.cid), o=c.ofb||{}, T=GS_T[GS.lang], v=GS.vals||{};
   let el=document.getElementById('guest-sheet');
-  if(!el){el=document.createElement('div');el.id='guest-sheet';document.body.appendChild(el)}
+  if(!el){el=document.createElement('div');el.id='guest-sheet';document.body.appendChild(el);
+    /* remember which answers the guest actually touched, and keep a copy of everything typed */
+    const mark=e=>{if(!GS||GS.done)return;const t=e.target||{};const k=(t.dataset&&t.dataset.k)||(t.name==='gs-docs'?'docs':'');if(k){GS.touched[k]=1;guestDraft()}};
+    el.addEventListener('input',mark);el.addEventListener('change',mark)}
   document.body.style.overflow='hidden';
   const agent=((U(GS.by).name||'').split(' ')[0])||'the team';
   if(GS.done){
@@ -7784,30 +7829,41 @@ function guestRender(){
     '<div class="gs-exit" onclick="guestClose(false)">'+T.exit+'</div></div>';
   el.scrollTop=0;
 }
-function guestSubmit(){
-  if(!GS)return;guestKeep();const v=GS.vals, c=C(GS.cid), T=GS_T[GS.lang];
+async function guestSubmit(){
+  if(!GS||GS.sending)return;guestKeep();const v=GS.vals, T=GS_T[GS.lang], tch=GS.touched||{};
   const s=k=>String(v[k]||'').trim(), n=k=>s(k).replace(/[^0-9.]/g,'');
   if(!s('name')||s('phone').replace(/\D/g,'').length<10){const e=document.getElementById('gs-err');if(e)e.textContent=T.need;return}
+  GS.sending=true;guestDraft();
+  await pullClient(GS.cid);          /* start from the newest profile, not the copy this device had when the sheet opened */
+  if(!GS)return;GS.sending=false;
+  const c=C(GS.cid);if(!c)return;
+  const first=!(c.guest&&c.guest.at);
   const now=new Date().toISOString();
   if(!c.name||/^(guest|unknown)/i.test(c.name))c.name=s('name');
   if(!c.phone)c.phone=s('phone'); if(!c.email&&s('email'))c.email=s('email');
   if(!c.spouseName&&s('co'))c.spouseName=s('co');
   c.lang=GS.lang;
-  const add={}, put=(k,val)=>{if(val!==''&&val!==undefined)add[k]=val};
+  /* Only answers the guest typed or changed on this sheet are written. Answers that were only
+     shown to them (already on the profile) are left alone, so a sheet opened on old information
+     can never put that old information back over newer notes. */
+  const add={}, put=(k,val,dk)=>{if(tch[dk||k]&&val!==''&&val!==undefined)add[k]=val};
   put('bestt',s('bestt'));put('adults',n('adults'));put('kids',n('kids'));put('pets',s('pets'));
   put('beds',s('beds'));put('baths',s('baths'));put('areas',s('areas'));put('timeline',s('timeline'));put('now',s('now'));
   put('down',n('down'));put('monthly',n('monthly'));put('rent',n('rent'));put('income',n('income'));
-  if(v.docs&&v.docs.length)add.incomeDocs=v.docs;
-  put('guestHomes',s('liked'));put('guestNotes',s('notes'));
-  if(v.consent)add.consent=true;
+  if(tch.docs&&v.docs&&v.docs.length)add.incomeDocs=v.docs;
+  put('guestHomes',s('liked'),'liked');put('guestNotes',s('notes'),'notes');
+  if(v.consent&&(tch.consent||first))add.consent=true;
   c.ofb=Object.assign({},c.ofb||{},add,{updatedAt:now,updatedBy:GS.by});
   c.guest=Object.assign({},c.guest||{},{at:now,lang:GS.lang});
-  logAct(null,c.id,'Guest intake sheet filled out at the office ('+(GS.lang==='es'?'Spanish':'English')+').'+(v.consent?' Text consent: YES, agreed on the guest sheet.':' Text consent: no, box left unticked on the guest sheet.'));
+  const wrote=Object.keys(add).filter(k=>k!=='consent');
+  logAct(null,c.id,'Guest intake sheet filled out at the office ('+(GS.lang==='es'?'Spanish':'English')+'). '+(wrote.length?'The guest filled in or changed: '+wrote.join(', ')+'.':'The guest changed nothing on it.')+
+    ((tch.consent||first)?(v.consent?' Text consent: YES, agreed on the guest sheet.':' Text consent: no, box left unticked on the guest sheet.'):''));
+  try{localStorage.removeItem('rl_gs_'+c.id)}catch(_e){}
   save();GS.done=true;guestRender();
 }
 function guestClose(done){
   if(!GS)return;
-  if(!done&&!confirm('Close the guest sheet without saving?'))return;
+  if(!done&&!confirm('Close the guest sheet? Nothing is saved to the profile yet. What was typed stays on this device and comes back when you open the sheet for this guest again.'))return;
   const cid=GS.cid;GS=null;const el=document.getElementById('guest-sheet');if(el)el.remove();document.body.style.overflow='';
   go('client',cid);if(done)toast('Guest sheet saved to the profile');
 }
