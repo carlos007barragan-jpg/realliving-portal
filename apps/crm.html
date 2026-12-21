@@ -5457,6 +5457,14 @@ function openDeal(id){
   h+='<div class="stepper">'+pipe.stages.map((st,i)=>'<div class="step'+(i<=d.stage?' on':'')+(edit?' next':'')+'"'+(edit?' onclick="stepMove(\''+d.id+'\','+i+')"':'')+tipAttr('<div class="tt">'+st+'</div>'+(edit?'<div class="tr"><span>Click to move here</span></div>':''))+'></div>').join('')+'</div>';
   h+='<div class="stagenow">Stage '+(d.stage+1)+' of '+pipe.stages.length+' — <b style="color:var(--ink);font-weight:500">'+pipe.stages[d.stage]+'</b>'+(isFinal(d)&&closedDate(d)?' · closed '+fdate(closedDate(d)):'')+'</div>';
   h+=stageChecklistHTML(d,edit);
+  /* move this lead to a different pipeline (e.g. Owner Finance → ASAP fix & flip) */
+  if(edit){
+    h+='<label>Pipeline <span class="mut" style="font-weight:400;font-size:11px">— move this lead to another pipeline &amp; start its workflow</span></label>'+
+      '<div style="display:flex;gap:8px;align-items:center;margin:2px 0 12px">'+
+      '<select id="dd-pipe" style="flex:1">'+Object.keys(PIPES).map(p=>'<option value="'+p+'"'+(p===d.pipe?' selected':'')+'>'+esc(PIPES[p].name)+'</option>').join('')+'</select>'+
+      '<button class="btn ghost small" style="white-space:nowrap" onclick="moveDealPipeline(\''+d.id+'\')">Move →</button>'+
+      '</div>';
+  }
   /* facts */
   h+='<div class="frow"><div><label>Deal type</label><select id="dd-type"'+dis+'>'+pipe.types.map(t=>'<option'+(t===d.type?' selected':'')+'>'+t+'</option>').join('')+'</select></div>'+
      '<div><label>Assigned to</label><select id="dd-agent"'+((me.role==='owner'||me.role==='manager'||(me&&me.allEdit))?'':' disabled')+'>'+S.users.filter(u=>u.role!=='marketing').map(u=>'<option value="'+u.id+'"'+(u.id===d.agentId?' selected':'')+'>'+esc(u.name)+'</option>').join('')+'</select></div></div>'+
@@ -5497,6 +5505,30 @@ function stepMove(id,i){
   const d=D(id);if(!d||!canEditDeal(d)||i===d.stage)return;
   if(i>=PIPES[d.pipe].stages.length-1){mCloseOut(id,i);return}
   moveStage(d,i);refresh();openDeal(id);
+}
+/* Move a whole deal to a DIFFERENT pipeline — e.g. an Owner Finance buyer who now wants
+   ASAP fix-and-flip funding. Resets the deal to the new pipeline's first stage, fixes the
+   deal type to one the new pipeline uses, clears any closed/lost/archived status, and spawns
+   the new pipeline's stage workflow so it lands live and worked, not stranded. */
+function moveDealPipeline(id){
+  const d=D(id);if(!d||!canEditDeal(d))return;
+  const sel=document.getElementById('dd-pipe');const np=sel?sel.value:'';
+  if(!np||!PIPES[np]){return;}
+  if(np===d.pipe){toast('Already in '+PIPES[np].name);return;}
+  const from=PIPES[d.pipe],to=PIPES[np];
+  if(!confirm('Move this deal from "'+from.name+'" to "'+to.name+'"?\n\nIt will start at "'+to.stages[0]+'" and that pipeline\u2019s workflow kicks in. Its current stage, checklist and any closed/lost status are reset for the new pipeline.')){ if(sel)sel.value=d.pipe; return; }
+  const oldName=from.name;
+  d.pipe=np;
+  d.stage=0;
+  if(to.types.indexOf(d.type)<0)d.type=to.types[0];
+  d.biz=to.biz;
+  d.lost=false; d.boardHidden=false;
+  if(d.outcome)delete d.outcome;
+  delete d.lostReason; delete d.closedAt;
+  d.hist=[{s:0,at:new Date().toISOString()}];
+  logAct(d.id,d.clientId,'Moved to a different pipeline: '+oldName+' \u2192 '+to.name+' (now at '+to.stages[0]+').');
+  try{ensureOfStageTasks(d,0);}catch(e){}
+  save();refresh();openDeal(id);toast('Moved to '+to.name);
 }
 /* The next FORWARD stage, skipping off-ramps (Disqualified / No show), so advancing a
    lead never defaults into an off-ramp. */
