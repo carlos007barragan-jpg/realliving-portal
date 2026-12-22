@@ -658,6 +658,15 @@ select.tfilter{padding:7px 9px}
 .sc-wq-who{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:6px;background:var(--panel2);color:var(--ink);border:1px solid var(--line2)}
 .sc-wq-st{font-size:11.5px;margin-top:3px;color:var(--mut)}
 .sc-wq-st b{color:var(--red)}
+.cl-row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.cl-dir{flex:none;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;background:var(--panel2);color:var(--mut)}
+.cl-dir.in{background:#E8F1FB;color:var(--blue)}
+.cl-main{flex:1;min-width:170px}
+.cl-main b{font-size:14px;font-weight:600;cursor:pointer}
+.cl-main small{display:block;font-size:11.5px;color:var(--mut);margin-top:2px}
+.cl-tag{font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 8px;border:1px solid currentColor;margin-left:6px;white-space:nowrap}
+.cl-row audio{height:34px;width:230px;max-width:100%}
+@media(max-width:640px){.cl-row audio{width:100%}#call-log .sc-lhead,#assign-feed .sc-lhead{flex-wrap:wrap}#call-log .sc-fu-tabs{width:100%;overflow-x:auto}}
 .sc-fu-acts{display:flex;gap:6px;flex:none;align-items:center}
 .sc-fu-acts a.btn{text-decoration:none}
 .sc-fu-more{padding:11px 16px;text-align:center;font-size:12.5px;font-weight:600;color:var(--mut);cursor:pointer;border-top:1px solid var(--line)}
@@ -2000,7 +2009,7 @@ function vDash(){
   let h='';
   if(me.role!=='owner'){
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vScWaiting(true)+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vScWaiting(true)+vCallLog()+vAssignFeed()+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
   }
   const T=S.targets;
   if(me.role==='owner'){
@@ -2022,7 +2031,7 @@ function vDash(){
     if(dashTab!=='perf'){
     /* ===== TODAY — action board ===== */
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vScWaiting(true)+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vScWaiting(true)+vCallLog()+vAssignFeed()+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
     h+=vAttention();
     h+=vOwnerAssists();
     h+=vMyDesk();
@@ -8041,6 +8050,81 @@ function scFuDone(who){
   S.touches.forEach(add);
   const d=scDemo();Object.keys(d).forEach(k=>d[k].msgs.forEach(add));
   return Object.keys(ids).length;
+}
+/* ---------- calls and voicemails on the dashboard ----------
+   Carlos, 2026-12-22: see on the first page who called in, who picked up, and be able to play
+   the calls and the voicemails. Owners and managers see every call; an agent sees their own and
+   calls from unknown numbers. Newest first. */
+let clFilter='all', clMore=false;
+function clRows(){
+  const mgr=me.role==='owner'||me.role==='manager'||(me&&me.allLeads), mid=me.id==='admin'?realUid():me.id;
+  const cut=new Date(NOW().getTime()-7*864e5).toISOString();
+  return S.touches.filter(t=>(t.kind==='call_in'||t.kind==='call_out')&&String(t.ts)>=cut&&(mgr||t.agentId===mid||t.answeredBy===mid||(t.kind==='call_in'&&!t.clientId)))
+    .sort((a,b)=>String(b.ts).localeCompare(String(a.ts)));
+}
+function clResult(t){
+  const nm=u=>{const x=u?U(u):null;return x&&x.name&&x.name!=='\u2014'?x.name.split(' ')[0]:''};
+  if(t.kind==='call_in'){
+    if(t.outcome==='voicemail')return ['Voicemail','var(--gold2)','left a message'];
+    if(t.outcome==='answered'||(+t.dur||0)>=10)return ['Answered','var(--green)',t.answeredBy?'picked up by '+nm(t.answeredBy):'picked up'+(t.backfilled?' (who answered was not recorded)':'')];
+    if(!t.outcome&&NOW().getTime()-new Date(t.ts).getTime()<3*6e4)return ['Ringing','var(--blue)',''];
+    return ['Missed','var(--red)',t.returnedAt?'called back by '+nm(t.returnedBy):'nobody picked up'];
+  }
+  if(t.outcome==='answered'||(+t.dur||0)>=10)return ['Connected','var(--green)','called by '+(nm(t.agentId)||'the team')];
+  return [t.outcome==='busy'?'Busy':'No answer','var(--mut)','called by '+(nm(t.agentId)||'the team')];
+}
+function vCallLog(){
+  let rows=clRows(); if(!rows.length)return '';
+  const n={all:rows.length,in:rows.filter(t=>t.kind==='call_in').length,vm:rows.filter(t=>t.outcome==='voicemail').length,missed:rows.filter(t=>t.kind==='call_in'&&clResult(t)[0]==='Missed').length};
+  if(clFilter==='in')rows=rows.filter(t=>t.kind==='call_in');
+  else if(clFilter==='vm')rows=rows.filter(t=>t.outcome==='voicemail');
+  else if(clFilter==='missed')rows=rows.filter(t=>t.kind==='call_in'&&clResult(t)[0]==='Missed');
+  const tab=(k,l)=>'<button class="'+(clFilter===k?'on':'')+'" onclick="clFilter=\''+k+'\';clMore=false;refresh()">'+l+' <span>'+n[k]+'</span></button>';
+  let h='<div class="card" style="margin-top:14px;padding:0" id="call-log"><div class="sc-lhead"><b>Calls and voicemails</b><small style="color:var(--mut);font-size:11.5px">last 7 days</small><span class="spacer" style="flex:1"></span>'+
+    '<div class="sc-fu-tabs">'+tab('all','All')+tab('in','Came in')+tab('missed','Missed')+tab('vm','Voicemails')+'</div></div>';
+  if(!rows.length)h+='<div class="empty" style="padding:20px">Nothing in this view.</div>';
+  const lim=clMore?80:8;
+  rows.slice(0,lim).forEach(t=>{
+    const c=t.clientId?C(t.clientId):null, inb=t.kind==='call_in', r=clResult(t), num=inb?(t.from||(c&&c.phone)||''):(t.to||(c&&c.phone)||'');
+    const d=new Date(t.ts), today=d.toDateString()===NOW().toDateString();
+    const when=(today?'Today':d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}))+', '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    const len=(+t.dur||0)>0?' \u00b7 '+Math.floor(t.dur/60)+':'+String(t.dur%60).padStart(2,'0'):'';
+    h+='<div class="cl-row"><span class="cl-dir'+(inb?' in':'')+'" title="'+(inb?'Came in':'Went out')+'">'+(inb?'\u2199':'\u2197')+'</span>'+
+      '<div class="cl-main"><b'+(c?' onclick="go(\'client\',\''+c.id+'\')"':'')+'>'+(c?esc(c.name):'Unknown number')+'</b><span class="cl-tag" style="color:'+r[1]+'">'+r[0]+'</span>'+
+        '<small>'+(inb?'Called in':'We called')+' \u00b7 '+esc(fmtPhone(num))+' \u00b7 '+when+len+(r[2]?' \u00b7 '+esc(r[2]):'')+'</small></div>'+
+      (t.rec?'<audio controls preload="none" src="'+esc(t.rec)+'"></audio>':'')+
+      (inb&&r[0]!=='Answered'&&r[0]!=='Ringing'&&!t.returnedAt?(c?'<button class="btn call small" onclick="browserCall(\''+c.id+'\')">Call back</button>':'<button class="btn call small" onclick="browserCallNum(\''+esc(t.from||'')+'\')">Call back</button>'):'')+'</div>';
+  });
+  if(rows.length>lim)h+='<div class="sc-fu-more" onclick="clMore=true;refresh()">Show all '+rows.length+'</div>';
+  return h+'</div>';
+}
+/* ---------- new leads and who has them ----------
+   Every lead that came in or was handed to someone in the last 3 days: who has it, when they
+   got it, and whether anyone has reached out yet. An agent sees the leads given to them. */
+let afMore=false;
+function vAssignFeed(){
+  const mgr=me.role==='owner'||me.role==='manager'||(me&&me.allLeads), mid=me.id==='admin'?realUid():me.id;
+  const cut=new Date(NOW().getTime()-3*864e5).toISOString();
+  const rows=S.clients.filter(c=>!c.archived&&!isDormant(c)&&String(c.assignedAt||c.createdAt||'')>=cut).map(c=>{
+    const dl=S.deals.find(d=>d.clientId===c.id), own=c.assignedTo||(dl&&dl.agentId)||c.genBy||'';
+    const at=c.assignedAt&&(!c.createdAt||c.assignedAt>c.createdAt)?c.assignedAt:(c.createdAt||c.assignedAt);
+    const reached=S.touches.some(t=>t.clientId===c.id&&/_out$/.test(t.kind)&&!t.bot&&String(t.ts)>=String(at));
+    return {c:c,own:own,at:at,handed:at===c.assignedAt&&c.createdAt&&c.assignedAt>c.createdAt,reached:reached};
+  }).filter(x=>x.own&&(mgr||x.own===mid)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  if(!rows.length)return '';
+  const waiting=rows.filter(x=>!x.reached).length;
+  let h='<div class="card" style="margin-top:14px;padding:0" id="assign-feed"><div class="sc-lhead"><b>'+(mgr?'New leads and who has them':'Leads given to you')+'</b>'+
+    (waiting?'<span class="sc-wait">'+waiting+' not contacted</span>':'')+'<span class="spacer" style="flex:1"></span><small style="color:var(--mut);font-size:11.5px">last 3 days</small></div>';
+  const lim=afMore?60:6;
+  rows.slice(0,lim).forEach(x=>{
+    const c=x.c, who=U(x.own).name.split(' ')[0];
+    h+='<div class="cl-row"><div class="cl-main"><b onclick="go(\'client\',\''+c.id+'\')">'+esc(c.name)+'</b><span class="sc-wq-who">'+esc(who)+'</span>'+
+      '<span class="cl-tag" style="color:'+(x.reached?'var(--green)':'var(--red)')+'">'+(x.reached?'Contacted':'Not contacted yet')+'</span>'+
+      '<small>'+(x.handed?'Assigned to '+esc(who):'Came in for '+esc(who))+' '+scFuAgo((NOW()-new Date(x.at))/864e5)+((NOW()-new Date(x.at))/864e5<1?'':' ago')+' \u00b7 '+esc(c.source||'lead')+(c.phone?' \u00b7 '+esc(fmtPhone(c.phone)):'')+'</small></div>'+
+      (c.phone&&!x.reached?'<button class="btn call small" onclick="browserCall(\''+c.id+'\')">Call</button>':'')+'</div>';
+  });
+  if(rows.length>lim)h+='<div class="sc-fu-more" onclick="afMore=true;refresh()">Show all '+rows.length+'</div>';
+  return h+'</div>';
 }
 /* ---------- replied, nobody answered ----------
    Carlos, 2026-12-21: one queue on the dashboard of everyone who texted us and has had no answer
