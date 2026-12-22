@@ -1582,7 +1582,21 @@ function onLead(c,uid){ return leadTeam(c).indexOf(uid)>-1; }
    deals. This is what decides what a sales agent sees on their own dashboard (Carlos,
    2026-12-22): owners and the manager see the whole team; everyone else sees only what belongs
    to the leads they work. Access to pipelines and contacts is unchanged. */
-function worksLead(c,uid){ return !!c&&(onLead(c,uid)||S.deals.some(d=>d.clientId===c.id&&onDeal(d,uid))); }
+function worksLead(c,uid){ return !!c&&(onLead(c,uid)||S.deals.some(d=>d.clientId===c.id&&onDeal(d,uid))||!!(leadHands()[c.id]||{})[uid]); }
+/* People who are part of a lead without owning it (Carlos, 2026-12-22: Trinity met the client at
+   the office and texted him; when he texted back she heard nothing because the lead was in
+   someone else's name). Anyone with an appointment with the contact in the last 30 days or
+   coming up, and anyone who personally texted or called them in the last 14 days, counts. */
+let _lh=null,_lhKey='';
+function leadHands(){
+  const key=S.touches.length+'|'+S.appts.length+'|'+Math.floor(Date.now()/60000);
+  if(_lh&&_lhKey===key)return _lh;
+  const m={}, put=(cid,u)=>{if(cid&&u&&u!=='admin')(m[cid]=m[cid]||{})[u]=1};
+  const a30=new Date(Date.now()-30*864e5).toISOString().slice(0,10), t14=new Date(Date.now()-14*864e5).toISOString();
+  S.appts.forEach(a=>{if(a&&String(a.dt||'').slice(0,10)>=a30)put(a.clientId,a.agentId)});
+  S.touches.forEach(t=>{if(t&&!t.bot&&/^(text|call)_out$/.test(t.kind||'')&&String(t.ts)>=t14)put(t.clientId,t.agentId)});
+  _lh=m;_lhKey=key;return m;
+}
 const seesTeam=()=>me.role==='owner'||me.role==='manager'||!!(me&&me.allLeads);
 function canEditDeal(d){
   if(me.role==='owner')return true;
@@ -1690,7 +1704,7 @@ function bellFeed(){
       if(t.kind!=='text_in'||new Date(t.ts).getTime()<cutoff)return;
       const c=C(id);if(!c||c.archived||c.smsOptOut)return;
       const dl=S.deals.find(d=>d.clientId===id), owner=c.assignedTo||(dl?dl.agentId:'')||t.agentId||'';
-      if((me.role==='agent'||me.role==='va'||me.role==='marketing')&&owner!==meId)return;
+      if((me.role==='agent'||me.role==='va'||me.role==='marketing')&&owner!==meId&&!worksLead(c,meId))return;
       items=items.filter(x=>!(x.id===id&&(x.ts||'')<t.ts));
       items.push({id:id,name:c.name,source:String(t.body||'').slice(0,70),assignee:owner,ts:t.ts,pipe:null,reply:true});
     });
@@ -4696,7 +4710,7 @@ function applyWrap(p){
     var prev=c.assignedTo||c.genBy;
     c.assignedTo=p.agentId; c.genBy=p.agentId;
     if(c.dormant&&p.temp!=='Not interested')c.dormant=false;
-    if(p.agentId!==prev){c.assignedAt=new Date().toISOString();acts.push('Assigned to '+U(p.agentId).name+' — now in their leads.');}
+    if(p.agentId!==prev){c.assignedAt=new Date().toISOString();c.assignedBy=(me.id==='admin'?realUid():me.id);acts.push('Assigned to '+U(p.agentId).name+' — now in their leads.');}
   }
   /* Pipeline stage change from the post-call card. */
   if(p.stage!=null&&p.stage!==''){ var _ds=S.deals.filter(function(x){return x.clientId===p.cid&&!isFinal(x);})[0];
@@ -5773,7 +5787,7 @@ function saveClient(edit){
     if(dupe){ const box=document.getElementById('mc-dupe'); if(box)box.innerHTML=dupeCardHTML(dupe,true); toast('Possible duplicate — '+dupe.name); return; }
   }
   saveClient._force=false;
-  if(edit){const c=C(edit);Object.assign(c,{name:g('mc-name'),phone:g('mc-phone'),email:g('mc-email'),address:g('mc-addr'),spouseName:g('mc-sname'),spousePhone:g('mc-sphone'),spouseEmail:g('mc-semail'),lang:g('mc-lang')||'en',dob:g('mc-dob')});const _ag=document.getElementById('mc-agent');if(_ag&&_ag.value){if(_ag.value!==c.assignedTo)c.assignedAt=new Date().toISOString();c.assignedTo=_ag.value;}c.coAssignees=[].slice.call(document.querySelectorAll('input[name=mc-co]:checked')).map(x=>x.value).filter(x=>x&&x!==c.assignedTo);c.ctypes=ctSel();delete c.ctype;
+  if(edit){const c=C(edit);Object.assign(c,{name:g('mc-name'),phone:g('mc-phone'),email:g('mc-email'),address:g('mc-addr'),spouseName:g('mc-sname'),spousePhone:g('mc-sphone'),spouseEmail:g('mc-semail'),lang:g('mc-lang')||'en',dob:g('mc-dob')});const _ag=document.getElementById('mc-agent');if(_ag&&_ag.value){if(_ag.value!==c.assignedTo){c.assignedAt=new Date().toISOString();c.assignedBy=(me.id==='admin'?realUid():me.id);}c.assignedTo=_ag.value;}{const _was=c.coAssignees||[];c.coAssignees=[].slice.call(document.querySelectorAll('input[name=mc-co]:checked')).map(x=>x.value).filter(x=>x&&x!==c.assignedTo);const _n=new Date().toISOString();c.coAt=c.coAt||{};c.coAssignees.forEach(x=>{if(_was.indexOf(x)<0)c.coAt[x]=_n});Object.keys(c.coAt).forEach(x=>{if(c.coAssignees.indexOf(x)<0)delete c.coAt[x]});}c.ctypes=ctSel();delete c.ctype;
     save();closeAll();go('client',edit);toast('Client updated');return}
   const c={id:uid('c'),name:g('mc-name'),phone:g('mc-phone'),email:g('mc-email'),address:g('mc-addr'),spouseName:g('mc-sname'),spousePhone:g('mc-sphone'),spouseEmail:g('mc-semail'),lang:g('mc-lang')||'en',dob:g('mc-dob'),source:g('mc-src'),ctypes:ctSel(),genBy:me.id,createdAt:new Date().toISOString(),docs:[],interests:[]};
   S.clients.unshift(c);logAct(null,c.id,'Client created — source '+c.source+'.');startLeadPlan(c,null,myPipes()[0]);
@@ -6467,7 +6481,8 @@ function saveAppt(){
   for(let i=0;i<rep;i++){
     const day=new Date(base);day.setDate(base.getDate()+7*i);
     S.appts.push({id:uid('ap'),clientId:g('ma-client'),agentId:g('ma-agent'),biz:document.getElementById('ma-biz').value,
-      dt:day.toISOString().slice(0,10)+'T'+(g('ma-time')||'10:00'),type:g('ma-type'),done:false,series:rep>1?base.toISOString().slice(0,10):null});
+      dt:day.toISOString().slice(0,10)+'T'+(g('ma-time')||'10:00'),type:g('ma-type'),done:false,series:rep>1?base.toISOString().slice(0,10):null,
+      createdAt:new Date().toISOString(),by:(me.id==='admin'?realUid():me.id)});
   }
   logAct(null,g('ma-client'),g('ma-type')+' appointment booked with '+U(g('ma-agent')).name+(rep>1?' — weekly ×'+rep+' starting ':' for ')+fdate(g('ma-date'))+'.');
   /* marketing pre-book → booking with an agent hands the lead off and starts THEIR workflow */
@@ -7908,7 +7923,12 @@ async function guestSubmit(){
       if(nm.split(' ').length>=2){const same=S.clients.filter(x=>!x.archived&&nk(x.name)===nm);if(same.length===1){w=same[0];how='name'}}}
     if(!w){w={id:uid('c'),name:s('name'),phone:s('phone'),email:'',source:'Office walk-in',tags:[],createdAt:new Date().toISOString(),docs:[],interests:[],assignedTo:GS.by};
       S.clients.push(w);logAct(null,w.id,'Walk-in added at the office.')}
-    else logAct(null,w.id,'Walked in at the office (matched to this contact by '+how+').');
+    else{
+      /* Start from the newest copy of the matched profile. Without this a front-desk screen that
+         had been open a while wrote its older copy back and undid changes made elsewhere in the
+         meantime (2026-12-22: an assignment and a Hot mark made ten minutes earlier were lost). */
+      GS.sending=true;await pullClient(w.id);if(!GS)return;GS.sending=false;w=C(w.id)||w;
+      logAct(null,w.id,'Walked in at the office (matched to this contact by '+how+').');}
     GS.matched=how;
     w.guest=Object.assign({},w.guest||{},{inAt:new Date().toISOString(),inBy:GS.by,apptId:null});
     GS.cid=w.id;try{localStorage.removeItem('rl_gs_walkin')}catch(_e){}
