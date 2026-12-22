@@ -7211,6 +7211,10 @@ function vScThread(c){
       else if(r&&r.failed){tag=' \u00b7 scripted (AI unavailable)'}
       else{tag=' \u00b7 writing from the conversation\u2026';scAskAI(c,st,msgs)}
     }
+    /* A draft written for this lead on request (kept on the profile as sc.draft). It shows above
+       the suggestions until a person sends a text; tapping it puts it in the box to edit. */
+    const dr=c.sc&&c.sc.draft&&c.sc.draft.text&&!msgs.some(m=>m.kind==='text_out'&&!m.bot&&String(m.ts)>String(c.sc.draft.at||''))?c.sc.draft:null;
+    if(dr)h+='<div class="sc-sugl" style="color:var(--gold2)">Draft for you to review</div><div class="sc-sugs"><button class="sc-sug" style="border-color:var(--gold2);background:#FFFBEF;color:var(--ink)" onclick="scUseDraft(\''+c.id+'\')">'+esc(dr.text)+'<small>Tap to put it in the box. Nothing sends until you tap Send.</small></button></div>';
     /* Suggestions in English or Spanish, switched by the person (Carlos, 2026-12-22). It starts in
        the language the contact writes in. A Spanish suggestion always shows what it says in
        English underneath, so the person knows exactly what they are sending. */
@@ -7299,6 +7303,10 @@ async function scTrDraft(cid){
 function scTrUndo(cid){if(SC_TRO[cid]!=null){scDraft[cid]=SC_TRO[cid];delete SC_TRO[cid];refresh()}}
 function scAfter(){const t=document.getElementById('sc-thread');if(t)t.scrollTop=t.scrollHeight;
   const i=document.getElementById('sc-in');if(i&&i.value){i.style.height='auto';i.style.height=Math.min(i.scrollHeight,120)+'px'}}
+function scUseDraft(cid){
+  const c=C(cid), el=document.getElementById('sc-in');if(!c||!el||!(c.sc&&c.sc.draft))return;
+  el.value=c.sc.draft.text;scDraft[cid]=el.value;el.focus();el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';
+}
 function scUse(cid,i){
   const c=C(cid);if(!c)return;const sug=SC_LAST[cid]||scSuggest(c,scState(c),scMsgs(cid));
   const el=document.getElementById('sc-in');if(!el)return;
