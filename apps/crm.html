@@ -7890,27 +7890,42 @@ function guestRender(){
 }
 async function guestSubmit(){
   if(!GS||GS.sending)return;guestKeep();const v=GS.vals, T=GS_T[GS.lang], tch=GS.touched||{};
-  const s=k=>String(v[k]||'').trim(), n=k=>s(k).replace(/[^0-9.]/g,'');
+  /* a single number is kept as a number ("7,500" -> 7500); a range or anything else stays as typed ("1100-1200") */
+  const s=k=>String(v[k]||'').trim(), n=k=>{const raw=s(k), m=raw.match(/\d[\d,]*(?:\.\d+)?/g);return m&&m.length===1?m[0].replace(/,/g,''):raw};
   if(!s('name')||s('phone').replace(/\D/g,'').length<10){const e=document.getElementById('gs-err');if(e)e.textContent=T.need;return}
   GS.sending=true;guestDraft();
   if(GS.cid)await pullClient(GS.cid);          /* start from the newest profile, not the copy this device had when the sheet opened */
   if(!GS)return;GS.sending=false;
   if(!GS.cid){
-    /* walk-in: match an existing contact by cell phone, otherwise make a new one */
+    /* walk-in: find the contact they already are, by cell phone first and then by name
+       (Carlos, 2026-12-22: sometimes the phone on file is right and the name is not, sometimes
+       the other way round). A name match counts only when it is a full name and exactly one
+       contact has it. Otherwise a new contact is made. */
     const d=s('phone').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'');
-    let w=S.clients.find(x=>String(x.phone||'').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')===d);
+    const nk=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
+    let w=S.clients.find(x=>!x.archived&&String(x.phone||'').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')===d), how='phone';
+    if(!w){const nm=nk(s('name'));
+      if(nm.split(' ').length>=2){const same=S.clients.filter(x=>!x.archived&&nk(x.name)===nm);if(same.length===1){w=same[0];how='name'}}}
     if(!w){w={id:uid('c'),name:s('name'),phone:s('phone'),email:'',source:'Office walk-in',tags:[],createdAt:new Date().toISOString(),docs:[],interests:[],assignedTo:GS.by};
       S.clients.push(w);logAct(null,w.id,'Walk-in added at the office.')}
-    else logAct(null,w.id,'Walked in at the office (matched to this contact by phone).');
+    else logAct(null,w.id,'Walked in at the office (matched to this contact by '+how+').');
+    GS.matched=how;
     w.guest=Object.assign({},w.guest||{},{inAt:new Date().toISOString(),inBy:GS.by,apptId:null});
     GS.cid=w.id;try{localStorage.removeItem('rl_gs_walkin')}catch(_e){}
   }
   const c=C(GS.cid);if(!c)return;
   const first=!(c.guest&&c.guest.at);
   const now=new Date().toISOString();
-  if(!c.name||/^(guest|unknown)/i.test(c.name))c.name=s('name');
-  if(!c.phone)c.phone=s('phone'); if(!c.email&&s('email'))c.email=s('email');
-  if(!c.spouseName&&s('co'))c.spouseName=s('co');
+  /* What the guest wrote about themselves is the full, current information, so it wins over
+     what was on file. The old value is kept in the note so nothing is lost. */
+  const was=[], setId=(k,val,label)=>{if(!val)return;const old=String(c[k]||'');
+    const same=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+    if(k==='phone'?old.replace(/\D/g,'').slice(-10)===val.replace(/\D/g,'').slice(-10):same(old)===same(val))return;   /* same thing, differently typed: keep what is on file */
+    if(old)was.push(label+' was "'+old+'"');c[k]=val};
+  if(tch.name||GS.walkin||!c.name||/^(guest|unknown|new lead)/i.test(c.name))setId('name',s('name'),'name');
+  if(tch.phone||GS.walkin||!c.phone)setId('phone',s('phone'),'phone');
+  if(tch.email||!c.email)setId('email',s('email'),'email');
+  if(tch.co||!c.spouseName)setId('spouseName',s('co'),'co-buyer');
   c.lang=GS.lang;
   /* Only answers the guest typed or changed on this sheet are written. Answers that were only
      shown to them (already on the profile) are left alone, so a sheet opened on old information
@@ -7927,6 +7942,15 @@ async function guestSubmit(){
   const wrote=Object.keys(add).filter(k=>k!=='consent');
   logAct(null,c.id,'Guest intake sheet filled out at the office ('+(GS.lang==='es'?'Spanish':'English')+'). '+(wrote.length?'The guest filled in or changed: '+wrote.join(', ')+'.':'The guest changed nothing on it.')+
     ((tch.consent||first)?(v.consent?' Text consent: YES, agreed on the guest sheet.':' Text consent: no, box left unticked on the guest sheet.'):''));
+  /* The whole sheet, as the guest filled it in, goes on the profile as a note. */
+  const o2=c.ofb||{}, $=x=>{const z=String(x||'').replace(/,/g,'');return /^\d+(\.\d+)?$/.test(z)?'$'+Number(z).toLocaleString('en-US'):String(x)}, L=[];
+  const line=(label,val)=>{if(val!==undefined&&val!==null&&val!==false&&String(val).trim()!=='')L.push(label+': '+val)};
+  line('Name',c.name);line('Cell',c.phone);line('Email',c.email);line('Co-buyer',c.spouseName);line('Best time to reach',o2.bestt);
+  line('Household',[o2.adults&&o2.adults+' adult'+(o2.adults==='1'?'':'s'),o2.kids&&o2.kids+' kid'+(o2.kids==='1'?'':'s'),o2.pets&&'pets: '+o2.pets].filter(Boolean).join(', '));
+  line('Looking for',[o2.beds&&o2.beds+' bed',o2.baths&&o2.baths+' bath'].filter(Boolean).join(', '));line('Areas',o2.areas);line('Moving',o2.timeline);line('Living now',o2.now);
+  line('Down payment',o2.down&&$(o2.down));line('Comfortable monthly',o2.monthly&&$(o2.monthly));line('Rent now',o2.rent&&$(o2.rent));line('Monthly income',o2.income&&$(o2.income));
+  line('Proof of income',Array.isArray(o2.incomeDocs)&&o2.incomeDocs.join(', '));line('Homes they liked',o2.guestHomes);line('In their words',o2.guestNotes);
+  logAct(null,c.id,'\ud83d\udccb '+(GS.walkin?'Walk-in':'Office visit')+' intake sheet with '+(U(GS.by).name||'the team').split(' ')[0]+' \u2014 '+L.join(' \u00b7 ')+(was.length?' \u00b7 Updated from the sheet: '+was.join(', ')+'.':''));
   try{localStorage.removeItem('rl_gs_'+c.id)}catch(_e){}
   save();GS.done=true;guestRender();
 }
