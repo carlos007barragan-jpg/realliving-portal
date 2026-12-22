@@ -7783,16 +7783,17 @@ async function pullClient(cid){
 }
 function guestDraft(){
   if(!GS||GS.done)return;guestKeep();
-  try{localStorage.setItem('rl_gs_'+GS.cid,JSON.stringify({vals:GS.vals,touched:GS.touched,lang:GS.lang,at:Date.now()}))}catch(_e){}
+  try{localStorage.setItem('rl_gs_'+(GS.cid||'walkin'),JSON.stringify({vals:GS.vals,touched:GS.touched,lang:GS.lang,at:Date.now()}))}catch(_e){}
 }
 function guestWalkIn(){
-  const name=(prompt('Guest\u2019s name')||'').trim();if(!name)return;
-  const phone=(prompt('Their cell phone')||'').trim();
-  const d=phone.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'');
-  let c=d.length===10?S.clients.find(x=>String(x.phone||'').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')===d):null;
-  if(!c){c={id:uid('c'),name:name,phone:phone,email:'',source:'Office walk-in',tags:[],createdAt:new Date().toISOString(),docs:[],interests:[],assignedTo:me.id==='admin'?realUid():me.id};
-    S.clients.push(c);logAct(null,c.id,'Walk-in added at the office.')}
-  guestCheckIn(c.id,null);
+  /* Carlos, 2026-12-22: no pop-up boxes asking for a name and phone. The formal guest sheet
+     opens right away, empty, and the guest fills in everything on it. The contact is found by
+     phone or created when they send it. */
+  const by=me.id==='admin'?realUid():me.id;
+  GS={cid:null,walkin:true,lang:'en',done:false,by:by,vals:{},touched:{}};
+  try{const d=JSON.parse(localStorage.getItem('rl_gs_walkin')||'null');
+    if(d&&d.vals&&Date.now()-d.at<20*6e4){GS.vals=d.vals;GS.touched=d.touched||{};if(d.lang)GS.lang=d.lang}}catch(_e){}
+  guestRender();
 }
 function guestKeep(){ /* hold what is typed across a language switch */
   if(!GS)return;const v={};
@@ -7802,7 +7803,7 @@ function guestKeep(){ /* hold what is typed across a language switch */
 }
 function guestLang(l){guestKeep();GS.lang=l;guestDraft();guestRender()}
 function guestRender(){
-  if(!GS)return;const c=C(GS.cid), o=c.ofb||{}, T=GS_T[GS.lang], v=GS.vals||{};
+  if(!GS)return;const c=(GS.cid&&C(GS.cid))||{}, o=c.ofb||{}, T=GS_T[GS.lang], v=GS.vals||{};
   let el=document.getElementById('guest-sheet');
   if(!el){el=document.createElement('div');el.id='guest-sheet';document.body.appendChild(el);
     /* remember which answers the guest actually touched, and keep a copy of everything typed */
@@ -7838,8 +7839,18 @@ async function guestSubmit(){
   const s=k=>String(v[k]||'').trim(), n=k=>s(k).replace(/[^0-9.]/g,'');
   if(!s('name')||s('phone').replace(/\D/g,'').length<10){const e=document.getElementById('gs-err');if(e)e.textContent=T.need;return}
   GS.sending=true;guestDraft();
-  await pullClient(GS.cid);          /* start from the newest profile, not the copy this device had when the sheet opened */
+  if(GS.cid)await pullClient(GS.cid);          /* start from the newest profile, not the copy this device had when the sheet opened */
   if(!GS)return;GS.sending=false;
+  if(!GS.cid){
+    /* walk-in: match an existing contact by cell phone, otherwise make a new one */
+    const d=s('phone').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'');
+    let w=S.clients.find(x=>String(x.phone||'').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')===d);
+    if(!w){w={id:uid('c'),name:s('name'),phone:s('phone'),email:'',source:'Office walk-in',tags:[],createdAt:new Date().toISOString(),docs:[],interests:[],assignedTo:GS.by};
+      S.clients.push(w);logAct(null,w.id,'Walk-in added at the office.')}
+    else logAct(null,w.id,'Walked in at the office (matched to this contact by phone).');
+    w.guest=Object.assign({},w.guest||{},{inAt:new Date().toISOString(),inBy:GS.by,apptId:null});
+    GS.cid=w.id;try{localStorage.removeItem('rl_gs_walkin')}catch(_e){}
+  }
   const c=C(GS.cid);if(!c)return;
   const first=!(c.guest&&c.guest.at);
   const now=new Date().toISOString();
@@ -7869,7 +7880,7 @@ function guestClose(done){
   if(!GS)return;
   if(!done&&!confirm('Close the guest sheet? Nothing is saved to the profile yet. What was typed stays on this device and comes back when you open the sheet for this guest again.'))return;
   const cid=GS.cid;GS=null;const el=document.getElementById('guest-sheet');if(el)el.remove();document.body.style.overflow='';
-  go('client',cid);if(done)toast('Guest sheet saved to the profile');
+  if(cid)go('client',cid);else refresh();if(done)toast('Guest sheet saved to the profile');
 }
 /* Today's office visits, with a check-in button on each and one for walk-ins. */
 function vGuestDesk(){
@@ -7912,13 +7923,15 @@ function scFollowUps(){
   const web={};S.tasks.forEach(t=>{if(t.plan==='web-lead'&&!t.done&&t.clientId){web[t.clientId]=t.agentId||'';if(!byC[t.clientId])byC[t.clientId]=[]}});
   const post={};S.clients.forEach(c=>{if(c.nina&&c.nina.fundedAt&&!c.nina.deadAt){post[c.id]=c.nina;if(!byC[c.id])byC[c.id]=[]}});
   Object.keys(byC).forEach(id=>{
-    const c=C(id);if(!c||!c.phone)return;
+    const c=C(id);if(!c||!c.phone||c.archived)return;
+    const parked=isDormant(c);   /* dormant leads have no follow-ups; only a new text from them brings them back */
     if(c.sc&&c.sc.snoozeUntil&&new Date(c.sc.snoozeUntil).getTime()>now)return;
     const ts=(tBy[id]||[]).concat(demo[id]?demo[id].msgs:[]).sort((a,b)=>String(a.ts).localeCompare(String(b.ts)));
     if(ts.some(t=>t.kind==='text_in'&&SC_NO.test(String(t.body||''))))return;
     const last=ts[ts.length-1]||null, st=scState(c), pb=st.agent?SC_PLAYBOOKS[st.agent]:null;
     const days=last?(now-new Date(last.ts).getTime())/864e5:0;
     const waiting=!!(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt)));
+    if(parked&&!(waiting&&last&&String(last.ts)>String(c.parkedAt||'')))return;
     if(!waiting&&((!byC[id].length&&!(id in web)&&!post[id])||booked[id]))return;
     let kind='', age=0;
     if(last&&last.kind==='text_in'&&!(c.sc&&c.sc.handledAt&&String(last.ts)<=String(c.sc.handledAt))){kind='reply';age=days}
@@ -7949,6 +7962,19 @@ function scFuText(cid){
      the suggestions under the thread are there to tap if they want one. */
   go('client',cid);
   setTimeout(()=>{const el=document.getElementById('sc-in');if(el){el.scrollIntoView({block:'center'});el.focus();scAfter()}},60);
+}
+/* Park a lead as dormant straight from a queue row: it leaves every queue, its open tasks and
+   follow-ups are cleared, and nothing more is sent. The profile is kept in full. A new text
+   from them brings them back. (Carlos, 2026-12-22) */
+function scPark(cid){
+  const c=C(cid);if(!c||me.role==='marketing')return;
+  const now=new Date().toISOString();
+  c.dormant=true;c.parkedAt=now;c.parkedBy=me.id==='admin'?realUid():me.id;
+  c.sc=Object.assign({},c.sc||{},{handledAt:now});
+  const killed=S.tasks.filter(t=>t.clientId===cid&&!t.done);
+  killed.forEach(t=>{const i=S.tasks.indexOf(t);if(i>-1){S.tasks.splice(i,1);markDel('tasks',t.id)}});
+  logAct(null,cid,'Parked as dormant from the follow-up queue'+(killed.length?' \u2014 '+killed.length+' open task'+(killed.length>1?'s':'')+' cleared':'')+'.');
+  save();refresh();toast(c.name+' is dormant. No tasks, no follow-ups.');
 }
 function scFuLater(cid){
   const c=C(cid);if(!c)return;
@@ -8004,7 +8030,8 @@ function vScWaiting(home){
       '<div class="sc-isnip">They said: \u201c'+esc(String(x.last.body).slice(0,110))+'\u201d</div><div class="sc-wq-st">'+st+'</div></div>'+
       '<div class="sc-fu-acts"><button class="btn small" onclick="event.stopPropagation();scFuText(\''+c.id+'\')">Text</button>'+
         '<a class="btn ghost small" href="tel:'+esc(String(c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
-        '<button class="btn ghost small" onclick="event.stopPropagation();scWqHandled(\''+c.id+'\')" title="Someone already answered another way">Handled</button></div></div>';
+        '<button class="btn ghost small" onclick="event.stopPropagation();scWqHandled(\''+c.id+'\')" title="Someone already answered another way">Handled</button>'+
+        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+c.id+'\')" title="Cold lead: park it. Clears its tasks and follow-ups.">Dormant</button></div></div>';
   });
   if(rows.length>lim)h+='<div class="sc-fu-more" onclick="scWqMore=true;refresh()">Show all '+rows.length+'</div>';
   return h+'</div>';
@@ -8050,7 +8077,8 @@ function vScFollow(home){
       '<div class="sc-isnip">'+(x.kind==='reply'&&x.last?'They said: “'+esc(String(x.last.body).slice(0,90))+'”':esc(String(sug).slice(0,140)))+'</div></div>'+
       '<div class="sc-fu-acts">'+(stop?'':'<button class="btn small" onclick="event.stopPropagation();scFuText(\''+x.c.id+'\')">Text</button>')+
         '<a class="btn ghost small" href="tel:'+esc(String(x.c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
-        '<button class="btn ghost small" onclick="event.stopPropagation();scFuLater(\''+x.c.id+'\')" title="Hide for 3 days">Later</button></div></div>';
+        '<button class="btn ghost small" onclick="event.stopPropagation();scFuLater(\''+x.c.id+'\')" title="Hide for 3 days">Later</button>'+
+        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+x.c.id+'\')" title="Cold lead: park it. Clears its tasks and follow-ups.">Dormant</button></div></div>';
   });
   const shown=Math.min(rows.length,lim), max=Math.min(rows.length,cap);
   if(max>shown)h+='<div class="sc-fu-more" onclick="scFuMore=true;refresh()">Show all '+max+(tab==='today'?' for today':'')+'</div>';
