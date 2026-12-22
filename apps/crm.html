@@ -1211,7 +1211,9 @@ function callbackItems(){
      the front-desk IVR hunts the whole team for it, so every agent should see it in
      their callback list — not just whoever ownerAgentFor() defaulted it to. Matched
      callers stay scoped to their owning agent. */
-  return all.filter(t=>!t.agentId||t.agentId===meId||!t.clientId);
+  /* 2026-12-22: an agent sees a missed call only when the caller is a lead they work. Calls
+     from unknown numbers and from other people's leads go to the owners and the manager. */
+  return all.filter(t=>t.clientId&&worksLead(C(t.clientId),meId));
 }
 /* Mark a missed call as handled — records WHO returned it and WHEN, so the loop is auditable.
    Resolves every open missed call from the same caller, not just the one row. */
@@ -1576,6 +1578,12 @@ function dealTeam(d){ const a=[]; if(d&&d.agentId)a.push(d.agentId); if(d&&d.coA
 function onDeal(d,uid){ return dealTeam(d).indexOf(uid)>-1; }
 function leadTeam(c){ const a=[]; const pri=c&&(c.assignedTo||c.genBy); if(pri)a.push(pri); if(c&&c.coAssignees)c.coAssignees.forEach(x=>{if(x&&a.indexOf(x)<0)a.push(x)}); return a; }
 function onLead(c,uid){ return leadTeam(c).indexOf(uid)>-1; }
+/* Is this person working this contact? They own it, are a co-assignee, or are on one of its
+   deals. This is what decides what a sales agent sees on their own dashboard (Carlos,
+   2026-12-22): owners and the manager see the whole team; everyone else sees only what belongs
+   to the leads they work. Access to pipelines and contacts is unchanged. */
+function worksLead(c,uid){ return !!c&&(onLead(c,uid)||S.deals.some(d=>d.clientId===c.id&&onDeal(d,uid))); }
+const seesTeam=()=>me.role==='owner'||me.role==='manager'||!!(me&&me.allLeads);
 function canEditDeal(d){
   if(me.role==='owner')return true;
   if(me&&me.allEdit)return true; /* a VA (e.g. Oscar) granted full edit across every pipeline */
@@ -1923,7 +1931,7 @@ function vAgentDay(){
   const mineLeads=S.clients.filter(c=>!c.archived&&(onLead(c,mid)||c.genBy===mid));
   const untouched=mineLeads.filter(c=>!isDormant(c)&&!S.touches.some(t=>t.clientId===c.id))
     .sort((a,b)=>String(b.assignedAt||b.createdAt||'').localeCompare(String(a.assignedAt||a.createdAt||'')));
-  let calls=[]; try{calls=callbackItems().filter(t=>!t.agentId||t.agentId===mid);}catch(_e){}
+  let calls=[]; try{calls=callbackItems();}catch(_e){}
   const myTasks=S.tasks.filter(t=>!t.done&&t.agentId===mid&&!t.plan&&t.due<=today).sort((a,b)=>a.due.localeCompare(b.due));
   const myA=S.appts.filter(a=>!a.done&&a.agentId===mid&&a.dt.slice(0,10)===today).sort((a,b)=>a.dt.localeCompare(b.dt));
   let h='<div class="card" style="margin-bottom:16px"><div class="sect-head" style="margin-bottom:8px"><h2 style="font-size:19px">My day</h2><span class="cnt">'+untouched.length+' new · '+calls.length+' callbacks · '+myTasks.length+' tasks · '+myA.length+' appts</span></div>';
@@ -8057,9 +8065,10 @@ function scFuDone(who){
    calls from unknown numbers. Newest first. */
 let clFilter='all', clMore=false;
 function clRows(){
-  const mgr=me.role==='owner'||me.role==='manager'||(me&&me.allLeads), mid=me.id==='admin'?realUid():me.id;
+  const mgr=seesTeam(), mid=me.id==='admin'?realUid():me.id;
   const cut=new Date(NOW().getTime()-7*864e5).toISOString();
-  return S.touches.filter(t=>(t.kind==='call_in'||t.kind==='call_out')&&String(t.ts)>=cut&&(mgr||t.agentId===mid||t.answeredBy===mid||(t.kind==='call_in'&&!t.clientId)))
+  /* an agent sees calls with the leads they work, plus any call they placed or picked up */
+  return S.touches.filter(t=>(t.kind==='call_in'||t.kind==='call_out')&&String(t.ts)>=cut&&(mgr||t.answeredBy===mid||(t.kind==='call_out'&&t.agentId===mid)||(t.clientId&&worksLead(C(t.clientId),mid))))
     .sort((a,b)=>String(b.ts).localeCompare(String(a.ts)));
 }
 function clResult(t){
@@ -8103,14 +8112,14 @@ function vCallLog(){
    got it, and whether anyone has reached out yet. An agent sees the leads given to them. */
 let afMore=false;
 function vAssignFeed(){
-  const mgr=me.role==='owner'||me.role==='manager'||(me&&me.allLeads), mid=me.id==='admin'?realUid():me.id;
+  const mgr=seesTeam(), mid=me.id==='admin'?realUid():me.id;
   const cut=new Date(NOW().getTime()-3*864e5).toISOString();
   const rows=S.clients.filter(c=>!c.archived&&!isDormant(c)&&String(c.assignedAt||c.createdAt||'')>=cut).map(c=>{
     const dl=S.deals.find(d=>d.clientId===c.id), own=c.assignedTo||(dl&&dl.agentId)||c.genBy||'';
     const at=c.assignedAt&&(!c.createdAt||c.assignedAt>c.createdAt)?c.assignedAt:(c.createdAt||c.assignedAt);
     const reached=S.touches.some(t=>t.clientId===c.id&&/_out$/.test(t.kind)&&!t.bot&&String(t.ts)>=String(at));
     return {c:c,own:own,at:at,handed:at===c.assignedAt&&c.createdAt&&c.assignedAt>c.createdAt,reached:reached};
-  }).filter(x=>x.own&&(mgr||x.own===mid)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  }).filter(x=>x.own&&(mgr||x.own===mid||worksLead(x.c,mid))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   if(!rows.length)return '';
   const waiting=rows.filter(x=>!x.reached).length;
   let h='<div class="card" style="margin-top:14px;padding:0" id="assign-feed"><div class="sc-lhead"><b>'+(mgr?'New leads and who has them':'Leads given to you')+'</b>'+
@@ -8133,8 +8142,8 @@ function vAssignFeed(){
    the assigned person, because the agent stays quiet until that person texts or calls. */
 let scWqMore=false;
 function scWqRows(){
-  const mgr=me.role!=='agent', mine=me.id==='admin'?realUid():me.id;
-  return scFollowUps().filter(x=>x.kind==='reply'&&!x.c.smsOptOut&&(mgr||x.owner===mine)).sort((a,b)=>b.age-a.age);
+  const mgr=seesTeam(), mine=me.id==='admin'?realUid():me.id;
+  return scFollowUps().filter(x=>x.kind==='reply'&&!x.c.smsOptOut&&(mgr||x.owner===mine||worksLead(x.c,mine))).sort((a,b)=>b.age-a.age);
 }
 function scWqHandled(cid){
   const c=C(cid);if(!c)return;
@@ -8143,7 +8152,7 @@ function scWqHandled(cid){
 }
 function vScWaiting(home){
   const rows=scWqRows(); if(!rows.length)return '';
-  const mgr=me.role!=='agent';
+  const mgr=seesTeam();
   const per={};rows.forEach(x=>{per[x.owner||'']=(per[x.owner||'']||0)+1});
   let h='<div class="card" style="margin-top:14px;padding:0" id="sc-waitq"><div class="sc-lhead"><b>Replied and waiting on us</b>'+
     '<span class="sc-wait">'+rows.length+'</span><span class="spacer" style="flex:1"></span>'+
