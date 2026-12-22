@@ -470,10 +470,14 @@ tr:hover .rowacts{display:inline-flex}
   input,select,textarea{font-size:16px}
   .prof-head{flex-wrap:wrap}
   .calgrid{gap:3px}.cald{min-height:64px;padding:4px 5px}
+  /* comms/activity rows: let the name shrink and wrap instead of forcing the
+     content column wider than the phone screen */
+  .kpirow{flex-wrap:wrap}
+  .kpirow .lab{min-width:0!important}
 }
 
 @media(max-width:840px){
-  #app.on{grid-template-columns:1fr;grid-template-rows:auto auto 1fr}
+  #app.on{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr}
   #side{grid-row:auto;flex-direction:row;align-items:center;border-right:none;border-bottom:1px solid var(--line);padding:10px 12px;overflow-x:auto}
   #side .wordmark{border:none;padding:0 14px 0 4px;font-size:18px}
   #side .wordmark span{display:none}
@@ -483,8 +487,8 @@ tr:hover .rowacts{display:inline-flex}
   #whoami{border:none;padding:0 8px;white-space:nowrap;display:flex;align-items:center;gap:8px}
   #whoami .rl,#whoami button,#whoami label,#whoami .nm{display:none}
   #whoami select{width:160px;margin:0}
-  #top{grid-column:1}
-  #main{grid-column:1;padding:16px 14px 50px}
+  #top{grid-column:1;min-width:0}
+  #main{grid-column:1;padding:16px 14px 50px;min-width:0}
   #crumb{font-size:18px}
 }
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 2px}
