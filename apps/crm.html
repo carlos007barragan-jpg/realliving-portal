@@ -543,6 +543,10 @@ select.tfilter{padding:7px 9px}
 .sc-sugs{display:flex;flex-direction:column;gap:6px;padding:8px 14px 2px}
 .sc-sug{text-align:left;border:1px solid #BFD9FF;background:#F2F8FF;color:#0A5FCC;border-radius:14px;padding:8px 12px;font-size:13px;line-height:1.4;cursor:pointer;font-family:inherit}
 .sc-sug:hover{background:#E4F0FF}
+.sc-sug small{display:block;margin-top:4px;color:#5B6470;font-size:11.5px;line-height:1.35}
+.sc-slang{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;margin-left:8px;vertical-align:middle;text-transform:none;letter-spacing:0}
+.sc-slang button{border:0;background:#fff;padding:3px 10px;font:600 11px var(--body);color:var(--mut);cursor:pointer}
+.sc-slang button.on{background:var(--ink);color:#fff}
 .sc-comp{display:flex;align-items:flex-end;gap:8px;padding:10px 14px 4px}
 .sc-comp textarea{flex:1;border-radius:19px;padding:9px 14px;font-size:14.5px;line-height:1.35;resize:none;min-height:38px;max-height:120px;border:1px solid #C7C7CC;background:#fff}
 .sc-send{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:#0A84FF;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-bottom:2px}
@@ -7207,9 +7211,25 @@ function vScThread(c){
       else if(r&&r.failed){tag=' \u00b7 scripted (AI unavailable)'}
       else{tag=' \u00b7 writing from the conversation\u2026';scAskAI(c,st,msgs)}
     }
+    /* Suggestions in English or Spanish, switched by the person (Carlos, 2026-12-22). It starts in
+       the language the contact writes in. A Spanish suggestion always shows what it says in
+       English underneath, so the person knows exactly what they are sending. */
+    const sl=SC_SL[c.id]||(scWritesSpanish(c,msgs)?'es':'en'), need=[];
+    const shown=sug.map(t=>{
+      const isEs=scIsSpanish(t);
+      let text=t, en='';
+      if(isEs!==(sl==='es')){const k=t+'|'+sl, r=SC_STR[k];if(r&&r.text)text=r.text;else if(!r)need.push([t,sl])}
+      if(sl==='es'){ if(!isEs)en=t; else{const k=t+'|en', r=SC_STR[k];if(r&&r.text)en=r.text;else if(!r)need.push([t,'en'])} }
+      const f1=(SC_STR[t+'|'+sl]||{}).failed, f2=(SC_STR[t+'|en']||{}).failed;
+      return {text:text,en:en,wait:isEs!==(sl==='es')&&text===t&&!f1,fail:(isEs!==(sl==='es')&&f1)||(sl==='es'&&isEs&&f2)};
+    });
+    if(need.length)scSugTranslate(c.id,need);
+    sug=shown.map(x=>x.text);
     SC_LAST[c.id]=sug;
-    h+='<div class="sc-sugl">Suggested replies'+(ag&&st.on?' from '+ag.name:'')+tag+'</div><div class="sc-sugs">'+
-      sug.map((s,i)=>'<button class="sc-sug" onclick="scUse(\''+c.id+'\','+i+')">'+esc(s)+'</button>').join('')+'</div>';
+    h+='<div class="sc-sugl">Suggested replies'+(ag&&st.on?' from '+ag.name:'')+tag+
+      '<span class="sc-slang"><button class="'+(sl==='en'?'on':'')+'" onclick="scSugLang(\''+c.id+'\',\'en\')">English</button><button class="'+(sl==='es'?'on':'')+'" onclick="scSugLang(\''+c.id+'\',\'es\')">Espa\u00f1ol</button></span></div><div class="sc-sugs">'+
+      shown.map((x,i)=>'<button class="sc-sug" onclick="scUse(\''+c.id+'\','+i+')">'+esc(x.text)+
+        (x.fail?'<small>Could not translate this one. Showing it as written.</small>':x.wait?'<small>Translating\u2026</small>':(sl==='es'?'<small>'+(x.en?'In English: '+esc(x.en):'Translating\u2026')+'</small>':''))+'</button>').join('')+'</div>';
     h+='<div class="sc-comp"><textarea id="sc-in" rows="1" placeholder="Text message" oninput="scDraft[\''+c.id+'\']=this.value;this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,120)+\'px\'">'+esc(scDraft[c.id]||'')+'</textarea>'+
       '<button class="sc-send" onclick="scSend(\''+c.id+'\')" title="Send from the office line" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>'+
       '<div class="sc-foot">'+(scWritesSpanish(c,msgs)?'<b>This contact writes in Spanish.</b> ':'')+
@@ -7226,7 +7246,16 @@ function vScThread(c){
 /* ---------- translate ----------
    Translate under any message in the thread (Spanish to English, or English to Spanish), and
    turn a typed English message into Spanish before sending. The person still taps Send. */
-let SC_TR={}, SC_TRO={};
+let SC_TR={}, SC_TRO={}, SC_SL={}, SC_STR={};
+function scIsSpanish(t){return /[¿¡ñáéíóú]|\b(hola|gracias|usted|casa|casas|soy|buenos|buenas|tenemos|puede|cuando|para|con gusto)\b/i.test(String(t||''))}
+function scSugLang(cid,l){SC_SL[cid]=l;const el=document.getElementById('sc-in');if(el)scDraft[cid]=el.value;refresh()}
+async function scSugTranslate(cid,need){
+  need.forEach(n=>{SC_STR[n[0]+'|'+n[1]]={pending:true}});
+  await Promise.all(need.map(async n=>{const k=n[0]+'|'+n[1];
+    try{SC_STR[k]={text:await scTrCall(n[0],n[1])}}catch(e){SC_STR[k]={failed:true};console.warn('[suggest translate]',e&&e.message)}}));
+  /* show the result if this lead is still open; what is typed in the box is kept */
+  if(page==='client'&&pageArg===cid){const el=document.getElementById('sc-in');if(el)scDraft[cid]=el.value;refresh()}
+}
 function scWritesSpanish(c,msgs){
   if(c.lang==='es')return true;
   const li=[...msgs].reverse().find(m=>m.kind==='text_in');
