@@ -662,7 +662,7 @@ select.tfilter{padding:7px 9px}
 .sc-fu-acts a.btn{text-decoration:none}
 .sc-fu-more{padding:11px 16px;text-align:center;font-size:12.5px;font-weight:600;color:var(--mut);cursor:pointer;border-top:1px solid var(--line)}
 .sc-fu-more:hover{background:var(--panel2)}
-@media(max-width:640px){.sc-fu{flex-wrap:wrap}.sc-fu-acts{width:100%}.sc-fu-acts .btn{flex:1;text-align:center}.sc-fu-sum,.sc-fu-done{display:none}}
+@media(max-width:640px){.sc-fu{flex-wrap:wrap}.sc-fu-acts{width:100%;flex-wrap:wrap}.sc-fu-acts .btn{flex:1 1 auto;text-align:center;white-space:nowrap}.sc-fu-sum,.sc-fu-done{display:none}}
 .sc-lhead{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
 .sc-item{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
 .sc-item:last-child{border-bottom:0}
@@ -8005,6 +8005,17 @@ function scPark(cid){
   logAct(null,cid,'Parked as dormant from the follow-up queue'+(killed.length?' \u2014 '+killed.length+' open task'+(killed.length>1?'s':'')+' cleared':'')+'.');
   save();refresh();toast(c.name+' is dormant. No tasks, no follow-ups.');
 }
+/* "AI reply" on a queue row: hand the waiting text to the agent. Same as turning the lead's
+   switch on in the thread; the agent answers within about a minute, 9am to 8pm. (Carlos, 2026-12-22) */
+function scAiReply(cid){
+  const c=C(cid);if(!c||me.role==='marketing')return;
+  const st=scState(c), k=st.agent&&SC_AUTO[st.agent]?st.agent:(!st.agent?'sofia':null);
+  if(!k){toast(SC_AGENTS[st.agent].name+' does not send on its own yet. Reply yourself.');return}
+  if(c.smsOptOut||scConsent(c)===false){toast('This contact cannot be texted');return}
+  c.sc=Object.assign({},c.sc||{},{agent:k,on:true,onAt:new Date().toISOString(),hold:null});
+  logAct(null,cid,'Super Chat: '+SC_AGENTS[k].name+' asked to answer this lead\u2019s waiting text.');
+  save();refresh();toast(SC_AGENTS[k].name+' will answer '+c.name.split(' ')[0]+' within about a minute'+(scLocal()?' (sandbox: nothing is sent)':'')+'.');
+}
 function scFuLater(cid){
   const c=C(cid);if(!c)return;
   c.sc=Object.assign({},c.sc||{},{snoozeUntil:new Date(Date.now()+3*864e5).toISOString()});
@@ -8057,10 +8068,11 @@ function vScWaiting(home){
       '<div style="flex:1;min-width:0"><div class="sc-iname">'+esc(c.name)+'<span class="sc-wq-who">'+esc(own)+'</span>'+(a?'<span class="sc-wq-who" style="color:'+a.color+';border-color:'+a.color+'">'+a.name+'</span>':'')+
         '<small class="sc-fu-when">replied '+scFuAgo(x.age)+(x.age<1?'':' ago')+'</small></div>'+
       '<div class="sc-isnip">They said: \u201c'+esc(String(x.last.body).slice(0,110))+'\u201d</div><div class="sc-wq-st">'+st+'</div></div>'+
-      '<div class="sc-fu-acts"><button class="btn small" onclick="event.stopPropagation();scFuText(\''+c.id+'\')">Text</button>'+
+      '<div class="sc-fu-acts">'+((!x.st.agent||SC_AUTO[x.st.agent])&&!(x.st.leadOn&&a&&SC_AUTO[x.st.agent])?'<button class="btn small" onclick="event.stopPropagation();scAiReply(\''+c.id+'\')" title="Let the agent answer this text now">AI reply</button>':'')+
+        '<button class="btn ghost small" onclick="event.stopPropagation();scFuText(\''+c.id+'\')" title="Open the thread and answer it yourself">Text</button>'+
         '<a class="btn ghost small" href="tel:'+esc(String(c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
-        '<button class="btn ghost small" onclick="event.stopPropagation();scWqHandled(\''+c.id+'\')" title="Someone already answered another way">Handled</button>'+
-        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+c.id+'\')" title="Cold lead: park it. Clears its tasks and follow-ups.">Dormant</button></div></div>';
+        '<button class="btn ghost small" onclick="event.stopPropagation();scWqHandled(\''+c.id+'\')" title="Someone already answered another way. Takes it off this list.">Taken care of</button>'+
+        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+c.id+'\')" title="Cold lead: moves it to dormant and clears its tasks and follow-ups. A text from them brings it back.">Move to dormant</button></div></div>';
   });
   if(rows.length>lim)h+='<div class="sc-fu-more" onclick="scWqMore=true;refresh()">Show all '+rows.length+'</div>';
   return h+'</div>';
@@ -8106,8 +8118,8 @@ function vScFollow(home){
       '<div class="sc-isnip">'+(x.kind==='reply'&&x.last?'They said: “'+esc(String(x.last.body).slice(0,90))+'”':esc(String(sug).slice(0,140)))+'</div></div>'+
       '<div class="sc-fu-acts">'+(stop?'':'<button class="btn small" onclick="event.stopPropagation();scFuText(\''+x.c.id+'\')">Text</button>')+
         '<a class="btn ghost small" href="tel:'+esc(String(x.c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
-        '<button class="btn ghost small" onclick="event.stopPropagation();scFuLater(\''+x.c.id+'\')" title="Hide for 3 days">Later</button>'+
-        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+x.c.id+'\')" title="Cold lead: park it. Clears its tasks and follow-ups.">Dormant</button></div></div>';
+        '<button class="btn ghost small" onclick="event.stopPropagation();scFuLater(\''+x.c.id+'\')" title="Hides it from this list for 3 days">Handle later</button>'+
+        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+x.c.id+'\')" title="Cold lead: moves it to dormant and clears its tasks and follow-ups. A text from them brings it back.">Move to dormant</button></div></div>';
   });
   const shown=Math.min(rows.length,lim), max=Math.min(rows.length,cap);
   if(max>shown)h+='<div class="sc-fu-more" onclick="scFuMore=true;refresh()">Show all '+max+(tab==='today'?' for today':'')+'</div>';
