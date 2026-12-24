@@ -150,6 +150,7 @@
       <button class="tab on" id="tab-overview" onclick="setTab('overview')">Overview</button>
       <button class="tab" id="tab-payments" onclick="setTab('payments')">Payments</button>
       <button class="tab" id="tab-projects" onclick="setTab('projects')">Projects</button>
+      <button class="tab" id="tab-borrowed" onclick="setTab('borrowed')">Borrowed</button>
     </div>
     <select id="range" onchange="render()">
       <option value="ty">This year</option>
@@ -158,7 +159,7 @@
       <option value="ly">Last year</option>
       <option value="all">All time</option>
     </select>
-    <button class="btn btn-brand" onclick="openAdd()">+ Record payment</button>
+    <button class="btn btn-brand" id="addBtn" onclick="openAdd()">+ Record payment</button>
   </div>
   <div id="view"></div>
 </div>
@@ -206,6 +207,42 @@
   </div>
 </div>
 
+<!-- Borrowed money: add / edit loan -->
+<div class="ov" id="loanModal">
+  <div class="modal">
+    <button class="mx" onclick="closeLoan()">✕</button>
+    <h3 id="loanTitle">Add borrowed money</h3>
+    <div class="msub">Money you borrowed and are paying back — from someone else or from yourself.</div>
+    <div class="fg"><label>Borrowed from — who you owe</label><input id="lLender" placeholder="e.g. Myself / John Doe / Line of credit"></div>
+    <div class="frow">
+      <div class="fg"><label>Amount borrowed</label><input id="lPrincipal" inputmode="decimal" placeholder="0.00"></div>
+      <div class="fg"><label>Date borrowed</label><input id="lDate" type="date"></div>
+    </div>
+    <div class="fg"><label>Business (optional)</label><select id="lBiz"><option value="">— none —</option></select></div>
+    <div class="fg"><label>Note (optional)</label><textarea id="lNote" placeholder="What was it for? Terms, interest, due date…"></textarea></div>
+    <button class="btn btn-brand" style="width:100%;justify-content:center;margin-top:4px" onclick="saveLoan()">Save</button>
+  </div>
+</div>
+
+<!-- Borrowed money: add / edit a repayment -->
+<div class="ov" id="loanPayModal">
+  <div class="modal">
+    <button class="mx" onclick="closeLoanPay()">✕</button>
+    <h3 id="loanPayTitle">Add payment</h3>
+    <div class="msub" id="loanPaySub">Paying back borrowed money.</div>
+    <div class="frow">
+      <div class="fg"><label>Amount</label><input id="lpAmount" inputmode="decimal" placeholder="0.00"></div>
+      <div class="fg"><label>Date</label><input id="lpDate" type="date"></div>
+    </div>
+    <div class="fg"><label>Method</label><select id="lpMethod">
+      <option value="">— unspecified —</option><option>Cash</option><option>Check</option><option>Zelle</option>
+      <option>Bank transfer</option><option>Card</option><option>Payroll / Direct deposit</option><option>Other</option>
+    </select></div>
+    <div class="fg"><label>Note (optional)</label><textarea id="lpNote" placeholder="Optional"></textarea></div>
+    <button class="btn btn-brand" style="width:100%;justify-content:center;margin-top:4px" onclick="saveLoanPay()">Save payment</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -217,7 +254,8 @@ const CAT_COLOR={labor:'#2563EB',vendor:'#0891B2',salesperson:'#7C3AED',referral
 /* businesses money can be paid out of (also the Business picker in the modal) */
 const BIZLIST=['Real Living','ASAP Lending','Real Living H2M','Owner Finance KC','We Buy Homes KC','BARR Construction','DreamStays KC','General / Corporate'];
 
-let _db=null, ME=null, PAY=[], PROPS=[], tab='overview', projSel=null, catFilter='', editId=null, _q='';
+let _db=null, ME=null, PAY=[], PROPS=[], LOANS=[], tab='overview', projSel=null, catFilter='', editId=null, _q='';
+let loanEditId=null, loanPayLoanId=null, loanPayEditId=null;
 
 function client(){
   if(_db)return _db;
@@ -257,7 +295,7 @@ async function pull(){
   const sb=client(); if(!sb)return;
   try{
     const {data:{session}}=await sb.auth.getSession(); if(!session)return;
-    const cols=['payroll','properties'];
+    const cols=['payroll','properties','loans'];
     let rows=[]; const PAGE=1000; let from=0;
     for(;;){
       const {data,error}=await sb.from('records').select('collection,id,data').in('collection',cols).eq('deleted',false)
@@ -267,9 +305,9 @@ async function pull(){
       if(!data||data.length<PAGE)break;
       from+=PAGE;
     }
-    const by={payroll:[],properties:[]};
+    const by={payroll:[],properties:[],loans:[]};
     rows.forEach(r=>{if(by[r.collection])by[r.collection].push(r.data);});
-    PAY=by.payroll.filter(Boolean);PROPS=by.properties.filter(Boolean);
+    PAY=by.payroll.filter(Boolean);PROPS=by.properties.filter(Boolean);LOANS=by.loans.filter(Boolean);
   }catch(e){console.warn('[payroll pull]',e&&e.message);}
 }
 async function push(rec){
@@ -280,21 +318,34 @@ async function softDelete(id){
   const sb=client(); if(!sb)return false;
   try{const {error}=await sb.from('records').update({deleted:true,updated_at:new Date().toISOString()}).eq('collection',COLL).eq('id',id);return !error;}catch(e){return false;}
 }
+/* generic save/delete for any collection (used by the Borrowed tab's `loans`) */
+async function pushTo(coll,rec){
+  const sb=client(); if(!sb)return false;
+  try{const {error}=await sb.from('records').upsert({collection:coll,id:rec.id,data:rec,updated_at:new Date().toISOString(),deleted:false},{onConflict:'collection,id'});return !error;}catch(e){return false;}
+}
+async function softDelTo(coll,id){
+  const sb=client(); if(!sb)return false;
+  try{const {error}=await sb.from('records').update({deleted:true,updated_at:new Date().toISOString()}).eq('collection',coll).eq('id',id);return !error;}catch(e){return false;}
+}
 
 /* ---- computed sets ---- */
 function payInRange(){const r=curRange();return PAY.filter(p=>inRange(p.date,r));}
 function expenseOf(ps){return ps.reduce((a,p)=>a+(Number(p.amount)||0),0);}
 
 /* ---- tabs ---- */
-function setTab(t){tab=t;projSel=null;['overview','payments','projects'].forEach(x=>{const b=e('tab-'+x);if(b)b.classList.toggle('on',x===t);});render();}
+function setTab(t){tab=t;projSel=null;['overview','payments','projects','borrowed'].forEach(x=>{const b=e('tab-'+x);if(b)b.classList.toggle('on',x===t);});render();}
 function setCat(c){catFilter=c;render();}
 function openProject(id){projSel=id;window.scrollTo(0,0);render();}
 function render(){
   const v=e('view'); if(!v)return;
+  updateAddBtn();
   if(tab==='overview')v.innerHTML=vOverview();
   else if(tab==='payments')v.innerHTML=vPayments();
   else if(tab==='projects')v.innerHTML=projSel?vProject(projSel):vProjects();
+  else if(tab==='borrowed')v.innerHTML=vBorrowed();
 }
+/* the toolbar's primary button follows the tab: payments elsewhere, a loan on Borrowed */
+function updateAddBtn(){const b=e('addBtn');if(!b)return;if(tab==='borrowed'){b.textContent='+ Add borrowed money';b.onclick=()=>openLoan();}else{b.textContent='+ Record payment';b.onclick=()=>openAdd();}}
 
 /* ---- shared bits ---- */
 function brk(label,val,tot,color){const pct=tot>0?Math.round(val/tot*100):0;return `<div class="brk"><span class="brk-l"><span class="brk-dot" style="background:${color}"></span>${esc(label)}</span><div class="brk-t"><div class="brk-f" style="width:${pct}%;background:${color}"></div></div><span class="brk-v">${fmt(val)}</span><span class="brk-p">${pct}%</span></div>`;}
@@ -400,6 +451,122 @@ function vProject(pid){
   h+=`<div class="sec-h"><h2>All payments</h2></div>`;
   h+=`<div class="card-tbl"><table><thead><tr><th>Date</th><th>Payee</th><th>Category</th><th class="hide-sm">Pay period</th><th class="hide-sm r">Rate × days</th><th class="r">Amount</th><th class="r"></th></tr></thead><tbody>`+(list.length?list.map(p=>{const d=fdshort(p.date);const per=(p.periodStart&&p.periodEnd)?fdshort(p.periodStart)+'–'+fdshort(p.periodEnd):'—';const rd=(p.category==='labor'&&p.dayRate)?fmt(p.dayRate)+' × '+p.days:'—';return `<tr><td style="color:var(--muted)">${d}</td><td class="payee">${esc(p.payee||'—')}</td><td><span class="badge b-${p.category}">${catLabel(p.category)}</span></td><td class="hide-sm" style="color:var(--muted)">${per}</td><td class="hide-sm r" style="color:var(--muted)">${rd}</td><td class="r amt">${fmt(p.amount)}</td><td class="r"><button class="iact" onclick="openEdit('${p.id}')">✎</button></td></tr>`;}).join(''):`<tr><td colspan="7"><div class="empty">None yet.</div></td></tr>`)+`</tbody></table></div>`;
   return h;
+}
+
+/* ---- Borrowed money — debt you're paying back ---- */
+function fdlong(iso){if(!iso)return '—';const d=new Date(String(iso).slice(0,10)+'T00:00:00');if(isNaN(d))return '—';return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});}
+function loanRepaid(l){return ((l&&l.payments)||[]).reduce((a,p)=>a+(Number(p.amount)||0),0);}
+function bizOptions(sel){return ['<option value="">— none —</option>'].concat(BIZLIST.map(b=>`<option${sel===b?' selected':''}>${esc(b)}</option>`)).join('');}
+function vBorrowed(){
+  const loans=LOANS.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const borrowed=loans.reduce((a,l)=>a+(Number(l.principal)||0),0);
+  const repaid=loans.reduce((a,l)=>a+loanRepaid(l),0);
+  const bal=borrowed-repaid;
+  let h=`<div class="kpis">
+    <div class="kpi"><div class="lbl">Total borrowed</div><div class="val">${fmt(borrowed)}</div></div>
+    <div class="kpi"><div class="lbl">Repaid</div><div class="val">${fmt(repaid)}</div></div>
+    <div class="kpi"><div class="lbl">Outstanding balance</div><div class="val ${bal>0.5?'neg':''}">${fmt(bal)}</div><div class="muted" style="margin-top:3px">what you still owe</div></div>
+  </div>`;
+  h+=`<div class="sec-h"><h2>Borrowed money</h2><span class="cnt">debt you're paying back</span><span class="spacer"></span><button class="btn btn-brand btn-sm" onclick="openLoan()">+ Add borrowed money</button></div>`;
+  if(!loans.length)return h+`<div class="card-tbl"><div class="empty"><div class="big">🤝</div><div style="font-weight:600;color:var(--ink)">No borrowed money tracked yet</div><div style="font-size:.83rem;margin-top:3px">Add money you borrowed (from someone or yourself), then log payments as you pay it back.</div></div></div>`;
+  return h+loans.map(loanCard).join('');
+}
+function loanCard(l){
+  const prin=Number(l.principal)||0, paid=loanRepaid(l), bal=prin-paid;
+  const pct=prin>0?Math.min(100,Math.round(paid/prin*100)):0;
+  const settled=bal<=0.5;
+  const pays=((l.payments)||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const meta=['Borrowed '+fmt(prin), l.date?fdlong(l.date):'', l.business||'', l.note||''].filter(Boolean).join(' · ');
+  let h=`<div class="card-tbl" style="margin-bottom:14px"><div style="padding:13px 15px">
+    <div style="display:flex;align-items:flex-start;gap:10px">
+      <div style="flex:1;min-width:0">
+        <div class="payee" style="font-size:1rem">${esc(l.lender||'—')}${settled?' <span class="badge b-client">Paid off</span>':''}</div>
+        <div class="muted" style="font-size:.76rem;margin-top:2px">${esc(meta)}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="amt" style="font-size:1.08rem;color:${settled?'#1E874B':'#C0392B'}">${fmt(bal)}</div>
+        <div class="muted" style="font-size:.7rem">still owed</div>
+      </div>
+    </div>
+    <div class="brk-t" style="margin:11px 0 4px"><div class="brk-f" style="width:${pct}%;background:#1E874B"></div></div>
+    <div class="muted" style="font-size:.72rem;display:flex;justify-content:space-between"><span>Repaid ${fmt(paid)} (${pct}%)</span><span>${pays.length} payment${pays.length!==1?'s':''}</span></div>
+    <div style="display:flex;gap:8px;margin-top:11px;flex-wrap:wrap">
+      <button class="btn btn-brand btn-sm" onclick="openLoanPay('${l.id}')">+ Add payment</button>
+      <button class="btn btn-white btn-sm" onclick="openLoan('${l.id}')">Edit</button>
+      <button class="btn btn-white btn-sm" onclick="removeLoan('${l.id}')">Delete</button>
+    </div>`;
+  if(pays.length){
+    h+=`<table style="margin-top:12px"><thead><tr><th style="width:92px">Date</th><th>Method</th><th class="hide-sm">Note</th><th class="r" style="width:96px">Amount</th><th class="r" style="width:40px"></th></tr></thead><tbody>`+
+      pays.map(p=>`<tr><td style="color:var(--muted);white-space:nowrap">${fdlong(p.date)}</td><td>${esc(p.method||'—')}</td><td class="hide-sm muted" style="font-size:.76rem">${esc(p.note||'')}</td><td class="r amt">${fmt(p.amount)}</td><td class="r"><button class="iact del" title="Delete" onclick="removeLoanPay('${l.id}','${p.id}')">🗑</button></td></tr>`).join('')+
+      `</tbody></table>`;
+  }
+  return h+`</div></div>`;
+}
+function openLoan(id){
+  loanEditId=id||null;
+  const l=id?LOANS.find(x=>x.id===id):null;
+  e('loanTitle').textContent=l?'Edit borrowed money':'Add borrowed money';
+  e('lLender').value=l?(l.lender||''):'';
+  e('lPrincipal').value=l?(l.principal||''):'';
+  e('lDate').value=l?(l.date||''):new Date().toISOString().slice(0,10);
+  e('lBiz').innerHTML=bizOptions(l?(l.business||''):''); e('lBiz').value=l?(l.business||''):'';
+  e('lNote').value=l?(l.note||''):'';
+  e('loanModal').classList.add('show'); setTimeout(()=>e('lLender').focus(),50);
+}
+function closeLoan(){e('loanModal').classList.remove('show');}
+async function saveLoan(){
+  const lender=e('lLender').value.trim();
+  const principal=parseFloat((e('lPrincipal').value||'').replace(/[^0-9.]/g,''))||0;
+  if(!lender){toast('Enter who you borrowed from');return;}
+  if(!principal){toast('Enter the amount borrowed');return;}
+  const rec=loanEditId?{...LOANS.find(x=>x.id===loanEditId)}:{id:'loan_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),createdAt:new Date().toISOString(),createdBy:ME&&ME.name,payments:[]};
+  rec.lender=lender; rec.principal=principal; rec.date=e('lDate').value||new Date().toISOString().slice(0,10);
+  rec.business=e('lBiz').value; rec.note=e('lNote').value.trim(); rec.updatedAt=new Date().toISOString();
+  if(!Array.isArray(rec.payments))rec.payments=[];
+  const ok=await pushTo('loans',rec); if(!ok){toast('Could not save — check connection');return;}
+  const i=LOANS.findIndex(x=>x.id===rec.id); if(i>=0)LOANS[i]=rec; else LOANS.unshift(rec);
+  closeLoan(); render(); toast(loanEditId?'Updated':'Saved');
+}
+async function removeLoan(id){
+  const l=LOANS.find(x=>x.id===id); if(!l)return;
+  if(!confirm('Delete the borrowed-money record for '+(l.lender||'')+' ('+fmt(l.principal)+')? This removes its payments too.'))return;
+  const ok=await softDelTo('loans',id); if(!ok){toast('Could not delete');return;}
+  LOANS=LOANS.filter(x=>x.id!==id); render(); toast('Deleted');
+}
+function openLoanPay(loanId,payId){
+  loanPayLoanId=loanId; loanPayEditId=payId||null;
+  const l=LOANS.find(x=>x.id===loanId); if(!l)return;
+  const p=payId?((l.payments)||[]).find(x=>x.id===payId):null;
+  e('loanPayTitle').textContent=p?'Edit payment':'Add payment';
+  e('loanPaySub').textContent='Paying back '+(l.lender||'borrowed money')+'.';
+  e('lpAmount').value=p?(p.amount||''):'';
+  e('lpDate').value=p?(p.date||''):new Date().toISOString().slice(0,10);
+  e('lpMethod').value=p?(p.method||''):'';
+  e('lpNote').value=p?(p.note||''):'';
+  e('loanPayModal').classList.add('show'); setTimeout(()=>e('lpAmount').focus(),50);
+}
+function closeLoanPay(){e('loanPayModal').classList.remove('show');}
+async function saveLoanPay(){
+  const l=LOANS.find(x=>x.id===loanPayLoanId); if(!l){toast('Loan not found');return;}
+  const amount=parseFloat((e('lpAmount').value||'').replace(/[^0-9.]/g,''))||0;
+  if(!amount){toast('Enter an amount');return;}
+  const rec={...l,payments:(((l.payments)||[]).slice())};
+  const pay={amount,date:e('lpDate').value||new Date().toISOString().slice(0,10),method:e('lpMethod').value,note:e('lpNote').value.trim()};
+  if(loanPayEditId){const idx=rec.payments.findIndex(x=>x.id===loanPayEditId);if(idx>=0)rec.payments[idx]={...rec.payments[idx],...pay};}
+  else{pay.id='lp_'+Date.now()+'_'+Math.random().toString(36).slice(2,6);rec.payments.push(pay);}
+  rec.updatedAt=new Date().toISOString();
+  const ok=await pushTo('loans',rec); if(!ok){toast('Could not save — check connection');return;}
+  const i=LOANS.findIndex(x=>x.id===rec.id); if(i>=0)LOANS[i]=rec;
+  closeLoanPay(); render(); toast('Payment saved');
+}
+async function removeLoanPay(loanId,payId){
+  const l=LOANS.find(x=>x.id===loanId); if(!l)return;
+  const p=((l.payments)||[]).find(x=>x.id===payId);
+  if(!confirm('Delete this '+fmt(p?p.amount:0)+' payment?'))return;
+  const rec={...l,payments:((l.payments)||[]).filter(x=>x.id!==payId),updatedAt:new Date().toISOString()};
+  const ok=await pushTo('loans',rec); if(!ok){toast('Could not delete');return;}
+  const i=LOANS.findIndex(x=>x.id===rec.id); if(i>=0)LOANS[i]=rec;
+  render(); toast('Deleted');
 }
 
 /* ---- modal ---- */
