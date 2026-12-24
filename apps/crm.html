@@ -6603,8 +6603,31 @@ const SYNC_COLS=['clients','deals','properties','acts','appts','touches','users'
    full pull (and the 15s live re-pull) used to drag ALL of it over the wire, so load time and
    memory grew with call volume until views stopped rendering on phones. Pull only what we use. */
 const PULL_COLS=SYNC_COLS.concat(['presence','sessions']);
-let _snap={},_del={},_pushQ={},_lastPull='1970-01-01T00:00:00Z',_syncTimer=null,_pushing=false;
+let _snap={},_del={},_pushQ={},_base={},_lastPull='1970-01-01T00:00:00Z',_syncTimer=null,_pushing=false;
 function snapKey(o){return JSON.stringify(o)}
+/* FIELD-LEVEL SAVES (2026-12-23). A save used to send the whole record. A screen that had been
+   open a while, holding an older copy, then put its old values back over changes made somewhere
+   else: an intake that reverted, an assignment that undid itself. Now only what THIS screen
+   changed is sent, and the server folds it into the current record (public.merge_records).
+   _base[col][id] is the record as it was the last time this screen and the cloud agreed; the
+   difference between that and the record now is exactly what the person changed here. */
+function recDiff(baseStr,curStr){
+  let b,c;try{b=JSON.parse(baseStr);c=JSON.parse(curStr)}catch(_e){return null}
+  if(!b||!c||typeof b!=='object'||typeof c!=='object')return null;
+  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x), same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+  const out={set:{},rm:[],sub:{}};let n=0;
+  Object.keys(c).forEach(k=>{
+    if(!(k in b)){out.set[k]=c[k];n++;return}
+    if(same(b[k],c[k]))return;
+    if(obj(b[k])&&obj(c[k])){const su={set:{},rm:[],full:c[k]};
+      Object.keys(c[k]).forEach(j=>{if(!(j in b[k])||!same(b[k][j],c[k][j]))su.set[j]=c[k][j]});
+      Object.keys(b[k]).forEach(j=>{if(!(j in c[k]))su.rm.push(j)});
+      out.sub[k]=su;n++;return}
+    out.set[k]=c[k];n++;
+  });
+  Object.keys(b).forEach(k=>{if(!(k in c)){out.rm.push(k);n++}});
+  out.n=n;return out;
+}
 /* Deletions are EXPLICIT. Only a real remove (rmProp, rmDeal, rmUser, rmList,
    rmAppt, or a cleared follow-up) calls markDel. The sync NEVER infers a delete
    from an id missing in memory — a stale or partial local copy must never be able
@@ -6626,7 +6649,9 @@ function stampChanges(){
   SYNC_COLS.forEach(col=>{
     const cur={},prev=_snap[col]||{};
     (S[col]||[]).forEach(r=>{cur[r.id]=snapKey(r)});
-    for(const id in cur)if(cur[id]!==prev[id]){(_pushQ[col]=_pushQ[col]||{})[id]=now;}
+    for(const id in cur)if(cur[id]!==prev[id]){(_pushQ[col]=_pushQ[col]||{})[id]=now;
+      /* remember the record as it was before this screen changed it (once, until it is saved) */
+      if(prev[id]!==undefined){const bc=(_base[col]=_base[col]||{});if(bc[id]===undefined)bc[id]=prev[id];}}
     /* An id present before but missing now is NOT treated as a deletion. That
        inference is what let a thinned/stale in-memory array delete live records
        team-wide. Real deletes are queued explicitly via markDel(). */
@@ -6658,7 +6683,7 @@ async function forceResync(){
   try{ if(typeof hasQueued==='function'&&hasQueued()) await pushChanges(); }catch(e){}
   try{ await idbOpen().then(db=>new Promise(r=>{try{const tx=db.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).delete(IDB_KEY);tx.oncomplete=()=>{db.close();r();};tx.onerror=()=>{db.close();r();};}catch(_){r();}})); }catch(e){}
   try{ localStorage.removeItem(LS); }catch(e){}
-  _lastPull='1970-01-01T00:00:00Z';_snap={};_pushQ={};_del={};
+  _lastPull='1970-01-01T00:00:00Z';_snap={};_pushQ={};_del={};_base={};
   try{
     await pullAll(true);
     try{syncSellerPipeline();}catch(_){}
@@ -6669,7 +6694,7 @@ async function forceResync(){
 async function pushChanges(){
   if(!sb||!SEAT_ID||_pushing)return;_pushing=true;
   try{
-    const rows=[];
+    const rows=[], patches=[], sent=[], sentDel=[];
     for(const col in _pushQ)for(const id in _pushQ[col]){
       let data;
       if(col==='meta'&&id==='targets')data=S.targets;
@@ -6677,15 +6702,39 @@ async function pushChanges(){
       else if(col==='meta'&&id==='splits')data=S.splits;
       else if(col==='meta'&&id==='playbooks')data=S.playbooks;
       else data=(S[col]||[]).find(r=>r.id===id);
-      if(data)rows.push({collection:col,id,data,updated_at:_pushQ[col][id],deleted:false});
+      const ts=_pushQ[col][id];
+      if(!data){sent.push({col,id,ts,str:null});continue}
+      const str=snapKey(data), base=col!=='meta'&&_base[col]?_base[col][id]:undefined;
+      sent.push({col,id,ts,str});
+      if(col==='meta'){rows.push({collection:col,id,data,updated_at:ts,deleted:false});continue}
+      const df=base!==undefined?recDiff(base,str):null;
+      if(df){if(df.n)patches.push({collection:col,id,updated_at:ts,set:df.set,rm:df.rm,sub:df.sub,_full:data})}
+      else patches.push({collection:col,id,updated_at:ts,full:data,_full:data});     /* a new record, or no agreed starting point: send it whole */
     }
-    for(const col in _del)for(const id in _del[col])
-      rows.push({collection:col,id,data:{},updated_at:_del[col][id],deleted:true});
+    for(const col in _del)for(const id in _del[col]){
+      rows.push({collection:col,id,data:{},updated_at:_del[col][id],deleted:true});sentDel.push({col,id,ts:_del[col][id]});}
+    if(patches.length){
+      let merged=false;
+      if(typeof sb.rpc==='function'&&!pushChanges._noMerge){
+        /* in batches, so one very large save cannot fail as a whole */
+        try{for(let i=0;i<patches.length;i+=200){
+            const {error}=await sb.rpc('merge_records',{rows:patches.slice(i,i+200).map(p=>{const o=Object.assign({},p);delete o._full;return o})});
+            if(error)throw error;}
+          merged=true;
+        }catch(e){console.warn('[sync] field-level save unavailable, sending whole records',e);
+          if(/merge_records|PGRST202|404/i.test(String((e&&(e.code||''))+' '+(e&&e.message||''))))pushChanges._noMerge=true;}
+      }
+      if(!merged)patches.forEach(p=>rows.push({collection:p.collection,id:p.id,data:p._full,updated_at:p.updated_at,deleted:false}));
+    }
     if(rows.length){
       const {error}=await sb.from('records').upsert(rows);
       if(error)throw error;
-      _pushQ={};_del={};
     }
+    /* Clear only what was actually sent. A change made while the save was in flight stays queued
+       (before, the whole queue was emptied and such a change never reached the cloud). */
+    sent.forEach(x=>{const q=_pushQ[x.col];if(q&&q[x.id]===x.ts){delete q[x.id];if(_base[x.col])delete _base[x.col][x.id]}
+      else if(x.str!==null&&x.col!=='meta'){(_base[x.col]=_base[x.col]||{})[x.id]=x.str}});
+    sentDel.forEach(x=>{const q=_del[x.col];if(q&&q[x.id]===x.ts)delete q[x.id]});
     /* presence + sessions ride along */
     const uid=realUid(),now=new Date().toISOString();
     await sb.from('records').upsert([
@@ -6725,6 +6774,7 @@ function applyRemote(rows){
       if(i>-1){if(snapKey(arr[i])!==snapKey(r.data)){arr[i]=r.data;changed=true}}
       else{arr.push(r.data);changed=true}
       (_snap[r.collection]=_snap[r.collection]||{})[r.id]=snapKey(r.data);
+      if(_base[r.collection])delete _base[r.collection][r.id];
     }
   });
   return changed;
@@ -6748,7 +6798,7 @@ async function resumeFromCacheOrFull(){
       if(S.playbooks==null)S.playbooks=JSON.parse(JSON.stringify(PLAYBOOKS));
       _lastPull=cached.lastPull;
       stampChanges();      /* seed the push baseline (_snap) from the cached state */
-      _pushQ={}; _del={};   /* the cache already matched the cloud as of lastPull — nothing to push */
+      _pushQ={}; _del={}; _base={};   /* the cache already matched the cloud as of lastPull — nothing to push */
       await pullAll(false); /* bring in only what changed since */
       return true;
     }catch(e){ console.warn('[cache resume] falling back to full pull',e); }
