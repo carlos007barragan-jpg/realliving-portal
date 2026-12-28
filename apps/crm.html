@@ -1749,14 +1749,34 @@ function bellFeed(){
     }
     items.push(item);
   });
-  items=items.sort((a,b)=>(b.ts||'').localeCompare(a.ts||'')).slice(0,40);
+  /* Owners see what happens across the whole team, not only what lands in their own name
+     (Carlos, 2026-12-28): a deal or a lead handed to anyone, someone added to a lead, an
+     appointment set (by a person or by the text agent), a lead turning Hot, a lead closed out
+     as not interested. Each line says who it went to and who did it. */
+  if(me.role==='owner'){
+    const nm=id=>id==='agent'?'the text agent':(U(id).name||'').split(' ')[0]||'someone', recent=ts=>ts&&new Date(ts).getTime()>=cutoff;
+    const T=(id,ts,title,sub)=>{if(id&&C(id)&&!C(id).archived)items.push({team:true,id:id,name:C(id).name,title:title,source:sub,ts:ts,assignee:''})};
+    S.deals.forEach(d=>{ if(isArchived(d)||!d.clientId)return;
+      if(d.agentId&&d.agentId!==meId&&recent(d.assignedAt)&&d.assignedBy!==meId)T(d.clientId,d.assignedAt,'\ud83d\udce5 Deal assigned to '+nm(d.agentId),PIPES[d.pipe].name+(d.assignedBy&&d.assignedBy!==d.agentId?' \u00b7 by '+nm(d.assignedBy):''));
+      Object.keys(d.coAt||{}).forEach(u=>{if(u!==meId&&recent(d.coAt[u]))T(d.clientId,d.coAt[u],'\ud83e\udd1d '+nm(u)+' added to a lead',PIPES[d.pipe].name+' \u00b7 working it with '+nm(d.agentId))});
+    });
+    S.clients.forEach(c=>{ if(c.archived)return;
+      Object.keys(c.coAt||{}).forEach(u=>{if(u!==meId&&recent(c.coAt[u]))T(c.id,c.coAt[u],'\ud83e\udd1d '+nm(u)+' added to a lead','working it with '+nm(c.assignedTo||c.genBy))});
+      if(recent(c.hotAt)&&c.temp==='Hot'&&c.hotBy!==meId)T(c.id,c.hotAt,'\ud83d\udd25 Hot lead',(c.hotWhy||'marked hot')+' \u00b7 '+nm(c.assignedTo||c.genBy)+'\u2019s lead');
+      if(recent(c.parkedAt)&&c.parkedBy==='agent'&&c.temp==='Not interested')T(c.id,c.parkedAt,'Not interested \u2014 moved to Cold',(c.coldWhy||'')+' \u00b7 '+nm(c.assignedTo||c.genBy)+'\u2019s lead');
+    });
+    S.appts.forEach(a=>{const at=a.createdAt||a.madeAt; if(!recent(at)||!a.clientId||a.by===meId)return;
+      if(a.series&&String(a.dt||'').slice(0,10)!==a.series)return;
+      T(a.clientId,at,'\ud83d\udcc5 '+(a.type||'Appointment')+' set with '+nm(a.agentId),apptWhen(a)+(a.by?' \u00b7 set by '+nm(a.by):''))});
+  }
+  items=items.sort((a,b)=>(b.ts||'').localeCompare(a.ts||'')).slice(0,me.role==='owner'?60:40);
   /* Missed calls ride at the top of the bell \u2014 a caller is a hotter signal than a form fill. */
   let calls=[];
   try{calls=callbackItems().map(t=>{const c=t.clientId?C(t.clientId):null;return {hot:true,tid:t.id,id:t.clientId||'',name:c?c.name:'Unknown number',from:t.from||(c&&c.phone)||'',vm:t.outcome==='voicemail',assignee:t.agentId,ts:t.ts};});}catch(_){}
   return calls.concat(items);
 }
 function bellPanelHtml(feed,seen){
-  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">missed calls, new leads, text replies \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span>'+(('Notification' in window)&&Notification.permission==='default'?' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellDesktopAsk()">turn on pop-up alerts</span>':'')+'</span></div>';
+  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">'+(me.role==='owner'?'everything across the team':'missed calls, new leads, text replies')+' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span>'+(('Notification' in window)&&Notification.permission==='default'?' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellDesktopAsk()">turn on pop-up alerts</span>':'')+'</span></div>';
   if(!feed.length){h+='<div class="bempty">Nothing new \u2014 no missed calls or new leads.</div>';return h;}
   h+=feed.map(x=>{
     const un=(x.ts||'')>seen;const ag=U(x.assignee);
@@ -1764,6 +1784,7 @@ function bellPanelHtml(feed,seen){
       const open=x.id?"bellOpen('"+x.id+"')":"(function(){var p=document.getElementById('bellpanel');if(p)p.style.display='none';go('comms');})()";
       return '<div class="bitem'+(un?' unread':'')+'" onclick="'+open+'"><b>\u260e Missed call \u2014 '+esc(x.name)+'</b><small>'+fmtPhone(x.from)+(x.vm?' \u00b7 left a voicemail':'')+' \u00b7 '+(ag?esc(ag.name):'unassigned')+' \u00b7 '+callbackRelTime(x.ts)+' \u2014 no callback yet</small></div>';
     }
+    if(x.team)return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>'+esc(x.title)+' \u2014 '+esc(x.name)+'</b><small>'+esc(x.source||'')+' \u00b7 '+callbackRelTime(x.ts)+'</small></div>';
     if(x.reply)return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>\ud83d\udcac Text reply \u2014 '+esc(x.name)+'</b><small>\u201c'+esc(x.source)+'\u201d \u00b7 '+(ag?esc(ag.name):'unassigned')+' \u00b7 '+callbackRelTime(x.ts)+' \u2014 not answered yet</small></div>';
     if(x.dealAssign){const od=x.id?"bellOpen('"+x.id+"')":"(function(){var p=document.getElementById('bellpanel');if(p)p.style.display='none';openDeal('"+x.dealId+"')})()";
       return '<div class="bitem'+(un?' unread':'')+'" onclick="'+od+'"><b>\ud83d\udce5 Added to a lead \u2014 '+esc(x.name)+'</b><small>'+esc(x.source||'')+' \u00b7 '+fdate(x.ts)+'</small></div>';}
@@ -1799,7 +1820,7 @@ function bellAnnounce(feed){
   const fresh=feed.filter(x=>(x.ts||'')>_bellTop);_bellTop=top;
   const x=fresh[0];if(!x)return;
   bellChime();
-  const msg=x.hot?'Missed call: '+x.name:x.reply?'Text reply from '+x.name+': '+x.source:x.dealAssign?'Added to a lead: '+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':''):(x.assignedNew?'Lead assigned: ':x.again?'New website inquiry: ':'New lead submitted: ')+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':'');
+  const msg=x.team?x.title.replace(/^[^A-Za-z]+/,'')+': '+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':''):x.hot?'Missed call: '+x.name:x.reply?'Text reply from '+x.name+': '+x.source:x.dealAssign?'Added to a lead: '+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':''):(x.assignedNew?'Lead assigned: ':x.again?'New website inquiry: ':'New lead submitted: ')+x.name+(fresh.length>1?' and '+(fresh.length-1)+' more':'');
   try{const el=document.getElementById('toast');el.textContent='\ud83d\udd14 '+msg;el.style.display='block';el.style.cursor='pointer';
     el.onclick=function(){el.style.display='none';el.onclick=null;el.style.cursor='';if(x.id)go('client',x.id)};
     clearTimeout(el._t);el._t=setTimeout(()=>{el.style.display='none';el.onclick=null;el.style.cursor=''},9000)}catch(e){}
@@ -7077,9 +7098,17 @@ function scEnabled(k){const t=scTeam();return !!k&&t.master&&t.agents[k]===true}
 function scCanAdmin(){return me.role==='owner'||me.role==='manager'}
 function scSetTeam(k){
   if(!scCanAdmin())return;const t=scTeam();
-  if(k==='master')t.master=!t.master;else t.agents=Object.assign({},t.agents,{[k]:!(t.agents[k]===true)});
+  const now=new Date().toISOString(), raw=(S.targets&&S.targets.sc)||{};
+  t.onAt=Object.assign({},raw.onAt||{}); t.masterAt=raw.masterAt||null;
+  if(k==='master'){t.master=!t.master;if(t.master)t.masterAt=now}
+  else{t.agents=Object.assign({},t.agents,{[k]:!(t.agents[k]===true)});
+    /* turning an agent on is "start working": it also lifts the master switch, so one click is enough */
+    if(t.agents[k]){t.onAt[k]=now;if(!t.master){t.master=true;t.masterAt=now}}}
   S.targets=Object.assign({},S.targets||{},{sc:t});save();refresh();
-  toast(k==='master'?('All agents '+(t.master?'on':'off')):(SC_AGENTS[k].name+' '+(t.agents[k]?'on':'off')+' for the team'));
+  toast(k==='master'?(t.master?'All agents on. They start answering within a minute, 9am to 8pm.':'All agents off. Nothing is sent automatically.')
+    :!t.agents[k]?SC_AGENTS[k].name+' is off for the team'
+    :SC_AUTO[k]?SC_AGENTS[k].name+' is on and texting: answers waiting leads within a minute and follows up on quiet ones (9am to 8pm).'
+    :SC_AGENTS[k].name+' is on. '+SC_AGENTS[k].name+' does not text by itself yet: it writes suggestions for you to send.');
 }
 function scMsgs(cid){
   const real=S.touches.filter(t=>t.clientId===cid&&(t.kind==='text_in'||t.kind==='text_out')&&t.body);
@@ -7492,10 +7521,17 @@ function scSetAgent(cid,k){
 }
 function scToggle(cid){
   const c=C(cid);if(!c)return;const st=scState(c);if(!st.agent)return;
-  c.sc=Object.assign({},c.sc||{},{agent:st.agent,on:!st.leadOn},!st.leadOn?{onAt:new Date().toISOString(),hold:null}:{});
+  const _on=new Date().toISOString();
+  /* kick: turning the switch on tells the agent to start texting this lead now, not only to
+     answer if they write first (Carlos, 2026-12-28) */
+  c.sc=Object.assign({},c.sc||{},{agent:st.agent,on:!st.leadOn},!st.leadOn?{onAt:_on,hold:null,kick:_on}:{kick:null});
   if(scLocal()&&scDemo()[cid])scDemo()[cid].on=!st.leadOn;
   logAct(null,cid,'Super Chat: '+SC_AGENTS[st.agent].name+' turned '+(st.leadOn?'off':'on')+' for this lead.');
-  save();refresh();toast(SC_AGENTS[st.agent].name+' is '+(st.leadOn?'off':'on')+' for '+c.name+(!st.leadOn&&!scEnabled(st.agent)?' (still off for the team)':''));
+  save();refresh();
+  toast(st.leadOn?SC_AGENTS[st.agent].name+' is off for '+c.name
+    :!SC_AUTO[st.agent]?SC_AGENTS[st.agent].name+' is on for '+c.name+'. '+SC_AGENTS[st.agent].name+' does not text by itself yet: it writes suggestions for you to send.'
+    :!scEnabled(st.agent)?SC_AGENTS[st.agent].name+' is on for '+c.name+', but '+SC_AGENTS[st.agent].name+' is switched off for the team on the Super Chat page, so nothing sends yet.'
+    :SC_AGENTS[st.agent].name+' is on for '+c.name+' and will text them within a couple of minutes (9am to 8pm).');
 }
 async function scSend(cid,via){
   const c=C(cid);if(!c)return;const el=document.getElementById('sc-in');
@@ -8449,11 +8485,36 @@ function vScFollow(home){
   if(tab==='today'&&rows.length>cap&&shown>=cap)h+='<div class="sc-fu-more" style="cursor:default;font-weight:400">'+(rows.length-cap)+' more are waiting behind these and move up as the list is worked.</div>';
   return h+'</div>';
 }
+/* What the agents are doing right now, counted from real texts (Carlos, 2026-12-28).
+   Active = the agent is on for the lead, the lead has written in the last 7 days, and the agent
+   has texted them in the last 7 days: a real two-way conversation the agent is carrying. */
+function scLive(all){
+  const d7=Date.now()-7*864e5, day=new Date().toDateString(), out={};
+  Object.keys(SC_AGENTS).forEach(k=>out[k]={active:0,onLead:0,onUs:0,today:0,week:0,booked:0,follow:0});
+  const byBot=(m,k)=>m.kind==='text_out'&&(m.bot===k||(m.bot===true&&(m.agent===k||!m.agent)));
+  all.forEach(x=>{const k=x.st.agent;if(!k||!out[k])return;const o=out[k];let inN=0,botN=0;
+    x.msgs.forEach(m=>{const t=new Date(m.ts).getTime();if(t<d7)return;
+      if(m.kind==='text_in')inN++;
+      else if(byBot(m,k)){botN++;o.week++;if(new Date(m.ts).toDateString()===day)o.today++;if(m.via==='follow-up')o.follow++}});
+    if(x.st.on&&inN&&botN){o.active++;if(x.last&&x.last.kind==='text_in')o.onUs++;else o.onLead++}
+  });
+  S.appts.forEach(a=>{if(a.by!=='agent'||new Date(a.madeAt||a.dt).getTime()<d7)return;const c=C(a.clientId);if(!c)return;const k=scState(c).agent||String(a.setBy||'sofia').toLowerCase();if(out[k])out[k].booked++});
+  return out;
+}
+function vScLive(all){
+  const L=scLive(all), auto=Object.keys(SC_AGENTS).filter(k=>SC_AUTO[k]);
+  const tot=f=>auto.reduce((n,k)=>n+L[k][f],0), onNow=auto.filter(k=>scEnabled(k));
+  const cell=(n,label,col)=>'<div><b'+(col?' style="color:'+col+'"':'')+'>'+n+'</b><small>'+label+'</small></div>';
+  return '<div class="card" style="margin:0 0 14px;padding:14px 16px" id="sc-live"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:15px">The agents are in '+tot('active')+' active conversation'+(tot('active')===1?'':'s')+' right now</b>'+
+    '<small style="color:var(--mut)">'+(onNow.length?onNow.map(k=>SC_AGENTS[k].name).join(' and ')+' texting':'no agent is switched on, so nothing is being sent')+' \u00b7 last 7 days</small></div>'+
+    '<div class="sc-anums" style="margin-top:10px">'+cell(tot('onLead'),'Waiting on the lead')+cell(tot('onUs'),'Lead wrote, agent answering',tot('onUs')?'var(--amber)':'')+cell(tot('today'),'Texts sent today')+cell(tot('week'),'Texts sent, 7 days')+cell(tot('follow'),'Follow-ups sent')+cell(tot('booked'),'Appointments set',tot('booked')?'var(--green)':'')+'</div></div>';
+}
 function vSuperChat(){
-  const all=scConvos(), since=Date.now()-7*864e5;
+  const all=scConvos(), since=Date.now()-7*864e5, live=scLive(all);
   let h='<div class="sect-head"><h1 style="font-size:24px">Super Chat</h1><span class="spacer"></span>'+
     (scLocal()?'<span class="tag" style="border-color:var(--amber);color:var(--amber);margin-right:10px">Sandbox · sample conversations, nothing is sent</span>':'')+
     '<button class="sc-sw'+(scTeam().master?' on':'')+'" '+(scCanAdmin()?'':'disabled ')+'onclick="scSetTeam(\'master\')" title="Master switch for every agent"><span class="sc-knob"></span><span class="sc-swl">'+(scTeam().master?'All agents on':'All agents off')+'</span></button></div>';
+  h+=vScLive(all);
   if(me.role!=='marketing')h+=vScWaiting()+vNinaDesk()+vScFollow();
   h+='<div class="sc-agents">'+Object.keys(SC_AGENTS).map(k=>{
     const a=SC_AGENTS[k], cv=all.filter(x=>x.st.agent===k);
@@ -8461,9 +8522,9 @@ function vSuperChat(){
     let sent=0,rep=0;cv.forEach(x=>x.msgs.forEach(m=>{if(new Date(m.ts).getTime()<since)return;if(m.kind==='text_in')rep++;else if(m.bot===k)sent++}));
     return '<div class="sc-acard'+(scFilter===k?' on':'')+'" onclick="scFilter=scFilter===\''+k+'\'?\'all\':\''+k+'\';go(\'superchat\')">'+
       '<div class="sc-ahead"><span class="sc-dot" style="background:'+a.color+'"></span><b>'+a.name+'</b><span class="sc-role">'+a.role+'</span></div>'+
-      '<button class="sc-sw sc-swm'+(scTeam().agents[k]===true?' on':'')+'" '+(scCanAdmin()?'':'disabled ')+'onclick="event.stopPropagation();scSetTeam(\''+k+'\')" title="Turn '+a.name+' on or off for the whole team"><span class="sc-knob"></span><span class="sc-swl">'+(scTeam().agents[k]===true?(scTeam().master?'On':'On · paused by master'):'Off')+'</span></button>'+
+      '<button class="sc-sw sc-swm'+(scTeam().agents[k]===true?' on':'')+'" '+(scCanAdmin()?'':'disabled ')+'onclick="event.stopPropagation();scSetTeam(\''+k+'\')" title="Turn '+a.name+' on or off for the whole team"><span class="sc-knob"></span><span class="sc-swl">'+(scTeam().agents[k]===true?(scTeam().master?(SC_AUTO[k]?'On · texting':'On · suggestions only'):'On · paused by master'):'Off')+'</span></button>'+
       '<div class="sc-aline">'+esc(a.line)+'</div>'+
-      '<div class="sc-anums"><div><b>'+cv.length+'</b><small>Conversations</small></div><div><b>'+on+'</b><small>Agent on</small></div><div><b'+(wait?' style="color:var(--red)"':'')+'>'+wait+'</b><small>Waiting on us</small></div><div><b>'+rep+'</b><small>Replies, 7 days</small></div></div></div>';
+      '<div class="sc-anums"><div><b>'+live[k].active+'</b><small>Active now</small></div><div><b>'+cv.length+'</b><small>All threads</small></div><div><b>'+on+'</b><small>Agent on</small></div><div><b'+(wait?' style="color:var(--red)"':'')+'>'+wait+'</b><small>Waiting on us</small></div><div><b>'+rep+'</b><small>Replies, 7 days</small></div></div></div>';
   }).join('')+'</div>';
   if(scFilter!=='all')h+=vScPlaybook(scFilter);
   const list=all.filter(x=>scFilter==='all'||x.st.agent===scFilter);
