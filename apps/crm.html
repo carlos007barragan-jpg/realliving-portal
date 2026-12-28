@@ -1872,6 +1872,7 @@ function renderWho(){
   else vt.style.display='none';
 }
 function enter(){
+  try{setTimeout(()=>scLoadTeam(true),1200)}catch(_e){}
   (S.presence=S.presence||{})[realUid()]=new Date().toISOString();save();
   document.getElementById('login').style.display='none';
   document.getElementById('app').classList.add('on');
@@ -7093,22 +7094,36 @@ function scState(c){
 }
 /* Team-wide switches, kept with the other team settings so they sync to everyone:
    one master switch and one per agent. Everything starts OFF. */
-function scTeam(){const t=(S.targets&&S.targets.sc)||{};return {master:t.master===true,agents:t.agents||{}}}
+/* The team switches (master + one per agent) are kept on the server and changed only through
+   agent_switch(). They used to live in the shared targets record, where a screen holding an
+   older copy quietly put them back: on 2026-12-28 that switched every agent off six minutes
+   after they were switched on. SC_TEAM is this screen's copy, refreshed every 30 seconds. */
+let SC_TEAM=null, _scTeamAt=0;
+function scTeam(){const t=(!scLocal()&&SC_TEAM)||(scLocal()?(S.targets&&S.targets.sc):null)||{};return {master:t.master===true,agents:t.agents||{}}}
+async function scLoadTeam(force){
+  if(scLocal()||!sb||typeof sb.rpc!=='function')return;
+  if(!force&&Date.now()-_scTeamAt<30000)return; _scTeamAt=Date.now();
+  try{const r=await sb.rpc('agent_switches');if(r&&!r.error&&r.data&&typeof r.data==='object'){const was=JSON.stringify(SC_TEAM);SC_TEAM=r.data;
+    if(was!==JSON.stringify(SC_TEAM)&&(page==='superchat'||page==='client')){const ae=document.activeElement;if(!(ae&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName)))refresh()}}}catch(_e){}
+}
+setInterval(()=>{try{if(me&&(page==='superchat'||page==='client'||page==='dash'))scLoadTeam()}catch(_e){}},30000);
 function scEnabled(k){const t=scTeam();return !!k&&t.master&&t.agents[k]===true}
 function scCanAdmin(){return me.role==='owner'||me.role==='manager'}
-function scSetTeam(k){
+async function scSetTeam(k){
   if(!scCanAdmin())return;const t=scTeam();
-  const now=new Date().toISOString(), raw=(S.targets&&S.targets.sc)||{};
-  t.onAt=Object.assign({},raw.onAt||{}); t.masterAt=raw.masterAt||null;
-  if(k==='master'){t.master=!t.master;if(t.master)t.masterAt=now}
-  else{t.agents=Object.assign({},t.agents,{[k]:!(t.agents[k]===true)});
-    /* turning an agent on is "start working": it also lifts the master switch, so one click is enough */
-    if(t.agents[k]){t.onAt[k]=now;if(!t.master){t.master=true;t.masterAt=now}}}
-  S.targets=Object.assign({},S.targets||{},{sc:t});save();refresh();
-  toast(k==='master'?(t.master?'All agents on. They start answering within a minute, 9am to 8pm.':'All agents off. Nothing is sent automatically.')
-    :!t.agents[k]?SC_AGENTS[k].name+' is off for the team'
+  const turnOn=k==='master'?!t.master:!(t.agents[k]===true);
+  const say=v=>toast(k==='master'?(v.master?'All agents on. They start answering within a minute, 9am to 8pm.':'All agents off. Nothing is sent automatically.')
+    :!(v.agents||{})[k]?SC_AGENTS[k].name+' is off for the team'
     :SC_AUTO[k]?SC_AGENTS[k].name+' is on and texting: answers waiting leads within a minute and follows up on quiet ones (9am to 8pm).'
     :SC_AGENTS[k].name+' is on. '+SC_AGENTS[k].name+' does not text by itself yet: it writes suggestions for you to send.');
+  if(scLocal()){   /* sandbox: nothing is sent, keep it on this screen */
+    const now=new Date().toISOString(), raw=(S.targets&&S.targets.sc)||{}, v={master:t.master,agents:Object.assign({},t.agents),onAt:Object.assign({},raw.onAt||{}),masterAt:raw.masterAt||null};
+    if(k==='master'){v.master=turnOn;if(turnOn)v.masterAt=now}else{v.agents[k]=turnOn;if(turnOn){v.onAt[k]=now;if(!v.master){v.master=true;v.masterAt=now}}}
+    S.targets=Object.assign({},S.targets||{},{sc:v});save();refresh();say(v);return;
+  }
+  try{const r=await sb.rpc('agent_switch',{k:k,turn_on:turnOn});if(r.error)throw r.error;SC_TEAM=r.data;_scTeamAt=Date.now();refresh();say(SC_TEAM);
+    logAct(null,null,'Super Chat: '+(k==='master'?'all agents':SC_AGENTS[k].name)+' switched '+(turnOn?'on':'off')+' for the team.');save();
+  }catch(e){console.warn('[agent switch]',e);toast('The switch did not save. Check the connection and try again.');}
 }
 function scMsgs(cid){
   const real=S.touches.filter(t=>t.clientId===cid&&(t.kind==='text_in'||t.kind==='text_out')&&t.body);
@@ -8490,13 +8505,14 @@ function vScFollow(home){
    has texted them in the last 7 days: a real two-way conversation the agent is carrying. */
 function scLive(all){
   const d7=Date.now()-7*864e5, day=new Date().toDateString(), out={};
-  Object.keys(SC_AGENTS).forEach(k=>out[k]={active:0,onLead:0,onUs:0,today:0,week:0,booked:0,follow:0});
+  Object.keys(SC_AGENTS).forEach(k=>out[k]={active:0,onLead:0,onUs:0,today:0,week:0,booked:0,follow:0,reached:0});
   const byBot=(m,k)=>m.kind==='text_out'&&(m.bot===k||(m.bot===true&&(m.agent===k||!m.agent)));
   all.forEach(x=>{const k=x.st.agent;if(!k||!out[k])return;const o=out[k];let inN=0,botN=0;
     x.msgs.forEach(m=>{const t=new Date(m.ts).getTime();if(t<d7)return;
       if(m.kind==='text_in')inN++;
       else if(byBot(m,k)){botN++;o.week++;if(new Date(m.ts).toDateString()===day)o.today++;if(m.via==='follow-up')o.follow++}});
     if(x.st.on&&inN&&botN){o.active++;if(x.last&&x.last.kind==='text_in')o.onUs++;else o.onLead++}
+    else if(botN&&!inN)o.reached++;
   });
   S.appts.forEach(a=>{if(a.by!=='agent'||new Date(a.madeAt||a.dt).getTime()<d7)return;const c=C(a.clientId);if(!c)return;const k=scState(c).agent||String(a.setBy||'sofia').toLowerCase();if(out[k])out[k].booked++});
   return out;
@@ -8507,14 +8523,64 @@ function vScLive(all){
   const cell=(n,label,col)=>'<div><b'+(col?' style="color:'+col+'"':'')+'>'+n+'</b><small>'+label+'</small></div>';
   return '<div class="card" style="margin:0 0 14px;padding:14px 16px" id="sc-live"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:15px">The agents are in '+tot('active')+' active conversation'+(tot('active')===1?'':'s')+' right now</b>'+
     '<small style="color:var(--mut)">'+(onNow.length?onNow.map(k=>SC_AGENTS[k].name).join(' and ')+' texting':'no agent is switched on, so nothing is being sent')+' \u00b7 last 7 days</small></div>'+
-    '<div class="sc-anums" style="margin-top:10px">'+cell(tot('onLead'),'Waiting on the lead')+cell(tot('onUs'),'Lead wrote, agent answering',tot('onUs')?'var(--amber)':'')+cell(tot('today'),'Texts sent today')+cell(tot('week'),'Texts sent, 7 days')+cell(tot('follow'),'Follow-ups sent')+cell(tot('booked'),'Appointments set',tot('booked')?'var(--green)':'')+'</div></div>';
+    '<div class="sc-anums" style="margin-top:10px">'+cell(tot('reached'),'Reached out, no answer yet')+cell(tot('onLead'),'Waiting on the lead')+cell(tot('onUs'),'Lead wrote, agent answering',tot('onUs')?'var(--amber)':'')+cell(tot('today'),'Texts sent today')+cell(tot('week'),'Texts sent, 7 days')+cell(tot('follow'),'Follow-ups sent')+cell(tot('booked'),'Appointments set',tot('booked')?'var(--green)':'')+'</div></div>';
+}
+/* What one agent is working on, lead by lead (Carlos, 2026-12-28: "I should be able to see how
+   active she is and what deal she's actually working on"). Every lead the agent has texted in
+   the last 14 days, grouped by where it stands, with the deal it belongs to. */
+let scWorkOpen={};
+function scWorkRows(k,all){
+  const d14=Date.now()-14*864e5, nowL=new Date(Date.now()-36e5).toISOString().slice(0,16), rows=[];
+  const mine=m=>m.kind==='text_out'&&(m.bot===k||(m.bot===true&&(m.agent===k||!m.agent)));
+  all.forEach(x=>{ if(x.st.agent!==k)return;
+    const bot=x.msgs.filter(m=>mine(m)&&new Date(m.ts).getTime()>=d14); if(!bot.length)return;
+    const lastBot=bot[bot.length-1], ins=x.msgs.filter(m=>m.kind==='text_in'), lastIn=ins[ins.length-1]||null, last=x.last;
+    const ap=S.appts.filter(a=>a.clientId===x.c.id&&!a.done&&String(a.dt)>=nowL).sort((a,b)=>String(a.dt).localeCompare(String(b.dt)))[0]||null;
+    const dl=S.deals.filter(d=>d.clientId===x.c.id&&!isFinal(d))[0]||S.deals.find(d=>d.clientId===x.c.id)||null;
+    const replied=lastIn&&new Date(lastIn.ts).getTime()>=d14;
+    const fu=x.msgs.filter(m=>mine(m)&&m.via==='follow-up'&&(!lastIn||String(m.ts)>String(lastIn.ts))).length;
+    let g;
+    if(statusOf(x.c)==='Not interested')g='closed';
+    else if(ap)g='appt';
+    else if(last&&last.kind==='text_in')g='answering';
+    else if(fu)g='follow';
+    else if(replied)g='talking';
+    else g='reached';
+    rows.push({c:x.c,g:g,ap:ap,dl:dl,last:last,lastBot:lastBot,fu:fu,on:x.st.on,ts:String((last&&last.ts)||lastBot.ts)});
+  });
+  return rows.sort((a,b)=>b.ts.localeCompare(a.ts));
+}
+function vScWork(k,all){
+  const a=SC_AGENTS[k]; if(!a||!SC_AUTO[k])return '';
+  const rows=scWorkRows(k,all), day=new Date().toDateString();
+  const G=[['appt','Appointment set','var(--green)'],['answering','Lead wrote, she is answering','var(--amber)'],['talking','In conversation, waiting on the lead',''],['follow','Following up, no answer yet',''],['reached','Reached out, no answer yet',''],['closed','Said not interested, moved to Cold','var(--mut)']];
+  let today={first:0,out:0,fu:0,reply:0};
+  all.forEach(x=>{if(x.st.agent!==k)return;x.msgs.forEach(m=>{if(m.kind!=='text_out'||!(m.bot===k||(m.bot===true&&(m.agent===k||!m.agent)))||new Date(m.ts).toDateString()!==day)return;
+    if(m.via==='first-touch')today.first++;else if(m.via==='outreach')today.out++;else if(m.via==='follow-up')today.fu++;else today.reply++})});
+  let h='<div class="card" style="margin:0 0 14px;padding:0" id="sc-work"><div class="sc-lhead"><span class="sc-dot" style="background:'+a.color+'"></span><b>What '+a.name+' is working on</b><span class="cnt">'+rows.length+' lead'+(rows.length===1?'':'s')+'</span><span class="spacer" style="flex:1"></span>'+
+    '<small style="color:var(--mut);font-size:11.5px">today: '+today.first+' first text'+(today.first===1?'':'s')+' \u00b7 '+today.out+' outreach \u00b7 '+today.fu+' follow-up'+(today.fu===1?'':'s')+' \u00b7 '+today.reply+' repl'+(today.reply===1?'y':'ies')+' \u00b7 last 14 days below</small></div>';
+  if(!rows.length)return h+'<div class="empty" style="padding:22px">'+a.name+' has not texted anyone in the last 14 days.'+(scEnabled(k)?'':' She is switched off.')+'</div></div>';
+  G.forEach(g=>{const list=rows.filter(r=>r.g===g[0]); if(!list.length)return;
+    const open=scWorkOpen[k+g[0]], lim=open?200:(g[0]==='reached'||g[0]==='closed'?4:8);
+    h+='<div style="padding:9px 16px 4px;font-size:12px;font-weight:700;letter-spacing:.02em;color:'+(g[2]||'var(--ink)')+';border-top:1px solid var(--line)">'+g[1]+' \u00b7 '+list.length+'</div>';
+    list.slice(0,lim).forEach(r=>{const c=r.c, own=U(c.assignedTo||c.genBy||(r.dl&&r.dl.agentId)||'').name||'Unassigned';
+      const deal=r.dl?PIPES[r.dl.pipe].name+' \u00b7 '+(PIPES[r.dl.pipe].stages[r.dl.stage]||''):'No deal yet';
+      h+='<div class="cl-row" onclick="go(\'client\',\''+c.id+'\')" style="cursor:pointer"><div class="cl-main"><b>'+esc(c.name)+'</b><span class="sc-wq-who">'+esc(own.split(' ')[0])+'</span>'+tempBadge(c)+
+        (r.ap?'<span class="cl-tag" style="color:var(--green)">'+esc(r.ap.type||'Appointment')+': '+esc(apptWhen(r.ap))+'</span>':r.g==='follow'?'<span class="cl-tag">follow-up '+r.fu+' of 3</span>':'')+
+        '<small>'+esc(deal)+' \u00b7 '+(r.last?(r.last.kind==='text_in'?'They said: ':a.name+': ')+'\u201c'+esc(String(r.last.body).slice(0,90))+'\u201d \u00b7 '+scWhen(r.last.ts):'')+'</small></div></div>';
+    });
+    if(list.length>lim)h+='<div class="sc-fu-more" onclick="scWorkOpen[\''+k+g[0]+'\']=1;refresh()">Show all '+list.length+'</div>';
+  });
+  return h+'</div>';
 }
 function vSuperChat(){
+  scLoadTeam();
   const all=scConvos(), since=Date.now()-7*864e5, live=scLive(all);
   let h='<div class="sect-head"><h1 style="font-size:24px">Super Chat</h1><span class="spacer"></span>'+
     (scLocal()?'<span class="tag" style="border-color:var(--amber);color:var(--amber);margin-right:10px">Sandbox · sample conversations, nothing is sent</span>':'')+
     '<button class="sc-sw'+(scTeam().master?' on':'')+'" '+(scCanAdmin()?'':'disabled ')+'onclick="scSetTeam(\'master\')" title="Master switch for every agent"><span class="sc-knob"></span><span class="sc-swl">'+(scTeam().master?'All agents on':'All agents off')+'</span></button></div>';
   h+=vScLive(all);
+  if(me.role!=='marketing')h+=vScWork(scFilter==='max'?'max':'sofia',all);
   if(me.role!=='marketing')h+=vScWaiting()+vNinaDesk()+vScFollow();
   h+='<div class="sc-agents">'+Object.keys(SC_AGENTS).map(k=>{
     const a=SC_AGENTS[k], cv=all.filter(x=>x.st.agent===k);
