@@ -4854,6 +4854,7 @@ function vCalendar(){
     '<button class="pipetab'+(calMode==='month'?' on':'')+'" style="padding:5px 13px;font-size:12px" onclick="calMode=\'month\';go(\'calendar\')">Month</button>'+
     '<button class="pipetab'+(calMode==='week'?' on':'')+'" style="padding:5px 13px;font-size:12px" onclick="calMode=\'week\';go(\'calendar\')">Week</button>'+
     '<button class="pipetab'+(calMode==='agenda'?' on':'')+'" style="padding:5px 13px;font-size:12px" onclick="calMode=\'agenda\';go(\'calendar\')">Agenda</button>'+
+    '<button class="btn ghost small" onclick="openCalSync()">📅 Google Calendar</button>'+
     '<button class="btn small" onclick="mAddAppt()">+ New appointment</button></div>';
   if(calMode==='agenda')return h+vAgenda(scoped);
   if(calMode==='week')return h+vCalWeek(scoped);
@@ -5748,6 +5749,37 @@ function rmDeal(id){
 }
 /* ================= MODALS ================= */
 function modal(h){const m=document.getElementById('modal');m.innerHTML='<button class="close" onclick="closeAll()">×</button>'+h;m.classList.add('on');document.getElementById('ovl').style.display='block'}
+async function openCalSync(){
+  modal('<h2 class="disp" style="font-size:22px;margin:0 0 4px">📅 Add your CRM calendar to Google</h2>'+
+    '<div id="calsyncbody" style="font-size:13px;line-height:1.55">Getting your personal calendar link…</div>');
+  try{
+    const {data:{session}}=await sb.auth.getSession();
+    const res=await fetch(SUPABASE_URL+'/functions/v1/calendar?mine=1',{headers:{'Authorization':'Bearer '+(session&&session.access_token||'')}});
+    const j=await res.json();
+    if(!res.ok||!j.url)throw new Error(j.error||'could not get your link');
+    let b='<p style="margin:0 0 10px">Add this link to Google Calendar once, and your CRM appointments show up there automatically — it refreshes a few times a day. The link is read-only: you book and change appointments here in the CRM, not in Google.</p>';
+    b+=calLinkBlock('Your appointments',j.url);
+    if(j.teamUrl)b+=calLinkBlock('Whole team (owners only)',j.teamUrl);
+    b+='<div style="margin:14px 0 2px;font-weight:600">How to add it in Google Calendar</div>'+
+       '<ol style="margin:4px 0 0;padding-left:20px;line-height:1.7">'+
+       '<li>Copy your link above.</li>'+
+       '<li>On a computer, open <b>Google Calendar</b>. In the left sidebar find <b>Other calendars</b> and click <b>+</b>, then <b>From URL</b>.</li>'+
+       '<li>Paste the link and click <b>Add calendar</b>. It shows up under "Other calendars" and stays in sync.</li>'+
+       '</ol>'+
+       '<p style="margin:10px 0 0;opacity:.7;font-size:12px">On iPhone: Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add Subscribed Calendar, then paste the link. Keep this link private — anyone who has it can see these appointments.</p>';
+    const el=document.getElementById('calsyncbody'); if(el)el.innerHTML=b;
+  }catch(e){
+    const el=document.getElementById('calsyncbody');
+    if(el)el.innerHTML='<span style="color:#c0392b">Couldn\'t load your link ('+esc(String(e&&e.message||e))+'). Make sure you\'re signed in, then try again.</span>';
+  }
+}
+function calLinkBlock(label,url){
+  return '<div style="margin:10px 0"><div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;opacity:.6;margin-bottom:4px">'+esc(label)+'</div>'+
+    '<div style="display:flex;gap:8px;align-items:center">'+
+    '<input readonly value="'+esc(url)+'" onclick="this.select()" style="flex:1;min-width:0;font-size:12px;padding:8px 10px;border:1px solid rgba(128,128,128,.35);border-radius:8px;background:rgba(128,128,128,.08);color:inherit;font-family:ui-monospace,Menlo,Consolas,monospace"/>'+
+    '<button class="btn small" onclick="var i=this.previousElementSibling;i.select();var b=this;try{navigator.clipboard.writeText(i.value);}catch(e){try{document.execCommand(\'copy\');}catch(_){}}var o=b.textContent;b.textContent=\'Copied\';setTimeout(function(){b.textContent=o},1400);">Copy</button>'+
+    '</div></div>';
+}
 /* Is a modal or drawer currently open and holding someone's unsaved typing? */
 let _deferRefresh=false;
 function editorOpen(){
