@@ -1998,6 +1998,25 @@ function vMyDesk(){
     (c.phone?'<button class="btn call small" onclick="browserCall(\''+c.id+'\')">Call</button>':'')+'</div>').join('');
   return h+'</div>';
 }
+/* My Tasks — owner's personal tab: everything assigned to the logged-in owner and nobody
+   else. Open tasks first, then anything agents flagged for them, their own leads & deals,
+   and their own calendar + appointments. */
+function vMyTasks(){
+  const mid=me.id==='admin'?realUid():me.id;
+  const today=NOW().toISOString().slice(0,10);
+  const mine=S.tasks.filter(t=>!t.done&&t.agentId===mid)
+    .sort((a,b)=>String(a.due||'9999-12-31').localeCompare(String(b.due||'9999-12-31')));
+  let h='<div class="card" style="margin-top:16px"><div class="sect-head" style="margin-bottom:8px"><h2 style="font-size:18px">My tasks</h2><span class="cnt">assigned to you · '+mine.length+' open</span></div>';
+  if(!mine.length)h+='<div class="allclear"><span class="sdot g"></span>No open tasks assigned to you.</div>';
+  else h+=mine.map(t=>{const c=t.clientId?C(t.clientId):null;const od=t.due&&t.due<today;
+    return '<div class="kpirow"><span class="lab" style="flex:1">'+taskLabel(t)+'<small>'+(c?'<span style="cursor:pointer;color:var(--gold2)" onclick="go(\'client\',\''+t.clientId+'\')">'+esc(c.name)+'</span> · ':'')+(!t.due?'no due date':(od?'<b style="color:var(--red)">overdue · '+fdate(t.due)+'</b>':'due '+fdate(t.due)))+'</small></span>'+
+    '<button class="btn ghost small" onclick="toggleTask(\''+t.id+'\')">Done</button></div>';}).join('');
+  h+='</div>';
+  h+=vOwnerAssists();
+  h+=vMyDesk();
+  h+='<div class="grid sect" style="grid-template-columns:340px 1fr;align-items:start"><div style="display:grid;gap:14px">'+vMiniCal()+'</div>'+vApptList(mid)+'</div>';
+  return h;
+}
 /* Agents need you — deals an agent has flagged for the owner's input. Shows only when the
    queue is non-empty, so a clear desk stays clear. */
 function vOwnerAssists(){
@@ -2051,9 +2070,14 @@ function vDash(){
       '<button class="btn ghost small" onclick="mLogTouch(null,\'call\')">Log call</button>'+
       '<span class="pill">'+moName+'</span></div>';
     const _assistN=S.deals.filter(d=>d.ownerFlag&&!isLost(d)&&!isArchived(d)).length;
-    h+='<div class="dtabs"><button class="dtab'+(dashTab!=='perf'?' on':'')+'" onclick="dashTab=\'today\';go(\'dash\')">Today'+(_assistN?' <span class="dtab-c">'+_assistN+'</span>':'')+'</button>'+
-      '<button class="dtab'+(dashTab==='perf'?' on':'')+'" onclick="dashTab=\'perf\';go(\'dash\')">Performance</button></div>';
-    if(dashTab!=='perf'){
+    const _mid=me.id==='admin'?realUid():me.id;
+    const _myOpenN=S.tasks.filter(t=>!t.done&&t.agentId===_mid).length;
+    h+='<div class="dtabs"><button class="dtab'+(dashTab!=='perf'&&dashTab!=='mine'?' on':'')+'" onclick="dashTab=\'today\';go(\'dash\')">Today'+(_assistN?' <span class="dtab-c">'+_assistN+'</span>':'')+'</button>'+
+      '<button class="dtab'+(dashTab==='perf'?' on':'')+'" onclick="dashTab=\'perf\';go(\'dash\')">Performance</button>'+
+      '<button class="dtab'+(dashTab==='mine'?' on':'')+'" onclick="dashTab=\'mine\';go(\'dash\')">My Tasks'+(_myOpenN?' <span class="dtab-c">'+_myOpenN+'</span>':'')+'</button></div>';
+    if(dashTab==='mine'){
+      h+=vMyTasks();
+    } else if(dashTab!=='perf'){
     /* ===== TODAY — action board ===== */
     h+=vCallbacks();
     if(me.role!=='marketing'){try{h+=vHotLeads()+vScWaiting(true)+vCallLog()+vAssignFeed()+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
