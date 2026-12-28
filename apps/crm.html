@@ -681,6 +681,9 @@ select.tfilter{padding:7px 9px}
 .sc-iright{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
 .sc-iright small{font-size:11px;color:var(--mut)}
 .sc-wait{font-size:10.5px;font-weight:700;color:var(--red);border:1px solid var(--red);border-radius:999px;padding:1px 7px;margin-left:6px}
+.st-pick{display:inline-flex;gap:0;border-radius:8px;overflow:hidden;vertical-align:middle}
+.st-pick button{padding:6px 11px;font-size:12.5px;cursor:pointer;font-family:inherit;margin-left:-1px;line-height:1.2}
+.st-pick button:first-child{border-radius:8px 0 0 8px;margin-left:0}.st-pick button:last-child{border-radius:0 8px 8px 0}
 </style>
 <style>
 .dialer{position:fixed;right:20px;bottom:20px;z-index:400;width:296px;background:#14172A;color:#F1E6C8;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.42);padding:16px 18px;font-size:14px}
@@ -2031,7 +2034,7 @@ function vDash(){
   let h='';
   if(me.role!=='owner'){
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vScWaiting(true)+vCallLog()+vAssignFeed()+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vHotLeads()+vScWaiting(true)+vCallLog()+vAssignFeed()+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
   }
   const T=S.targets;
   if(me.role==='owner'){
@@ -2053,7 +2056,7 @@ function vDash(){
     if(dashTab!=='perf'){
     /* ===== TODAY — action board ===== */
     h+=vCallbacks();
-    if(me.role!=='marketing'){try{h+=vScWaiting(true)+vCallLog()+vAssignFeed()+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
+    if(me.role!=='marketing'){try{h+=vHotLeads()+vScWaiting(true)+vCallLog()+vAssignFeed()+vGuestDesk()+vNinaDesk(true)+vScFollow(true)}catch(_e){console.warn('[follow-ups]',_e)}}
     h+=vAttention();
     h+=vOwnerAssists();
     h+=vMyDesk();
@@ -2178,7 +2181,7 @@ function vDash(){
     const bySrc={};S.clients.forEach(c=>{bySrc[c.source]=bySrc[c.source]||{n:0,won:0};bySrc[c.source].n++;
       if(S.deals.some(d=>d.clientId===c.id&&isWon(d)))bySrc[c.source].won++;});
     const leadsMo=S.clients.filter(c=>inThisMonth(c.createdAt)).length;
-    h+='<div class="grid cards4"><div class="card"><div class="eyebrow">Total leads</div><div class="big">'+workingClients().length+'</div><div class="sub">being worked'+(S.clients.length-workingClients().length?' · '+(S.clients.length-workingClients().length)+' dormant':'')+'</div></div>'+
+    h+='<div class="grid cards4"><div class="card"><div class="eyebrow">Total leads</div><div class="big">'+workingClients().length+'</div><div class="sub">being worked'+(S.clients.length-workingClients().length?' · '+(S.clients.length-workingClients().length)+' cold':'')+'</div></div>'+
        '<div class="card"><div class="eyebrow">Leads I generated</div><div class="big">'+S.clients.filter(c=>c.genBy===me.id).length+'</div><div class="sub">credited to '+esc(me.name)+'</div></div>'+
        '<div class="card"><div class="eyebrow">Top source</div><div class="big" style="font-size:22px">'+esc(Object.entries(bySrc).sort((a,b)=>b[1].n-a[1].n)[0]?.[0]||'—')+'</div><div class="sub">by lead volume</div></div></div>';
     h+='<div class="sect"><div class="sect-head"><h2>Lead pace</h2></div><div class="card" style="padding:6px 20px">'+
@@ -2711,7 +2714,7 @@ function renderBoard(pipe,wrapStyle){
         return '<div class="dcard" draggable="'+(canEditDeal(d))+'" ondragstart="event.dataTransfer.setData(\'text\',\''+d.id+'\')" onclick="openDeal(\''+d.id+'\')">'+
         '<div class="t">'+esc(dealTitle(d))+'</div><div class="s">'+esc(d.propInterest||d.type)+'</div>'+
         (d.pipe==='h2m_of_sell'&&!d.clientId?'<div style="margin-top:4px"><span class="tag" style="border-color:#c0392b;color:#c0392b;font-size:9.5px;padding:1px 6px">⚠ No owner</span></div>':'')+
-        '<div class="r"><span class="mut"><span class="adot '+ast[0]+'"'+tipAttr('<div class="tt">'+ast[1]+'</div>')+'></span>'+esc(U(d.agentId).name.split(' ')[0])+(dealTeam(d).length>1?' <span class="tag" style="border-color:var(--gold2);color:var(--gold2);font-size:9.5px;padding:1px 5px"'+tipAttr('<div class="tt">Also: '+dealTeam(d).slice(1).map(x=>esc(U(x).name)).join(', ')+'</div>')+'>+'+(dealTeam(d).length-1)+'</span>':'')+(isDormant(C(d.clientId))?' <span class="tag" style="border-color:var(--amber);color:var(--amber);font-size:9.5px;padding:1px 5px">dormant</span>':'')+'</span>'+(hideMoney()?'':'<span class="money">'+money(d.revenue)+'</span>')+'</div>'+
+        '<div class="r"><span class="mut"><span class="adot '+ast[0]+'"'+tipAttr('<div class="tt">'+ast[1]+'</div>')+'></span>'+esc(U(d.agentId).name.split(' ')[0])+(dealTeam(d).length>1?' <span class="tag" style="border-color:var(--gold2);color:var(--gold2);font-size:9.5px;padding:1px 5px"'+tipAttr('<div class="tt">Also: '+dealTeam(d).slice(1).map(x=>esc(U(x).name)).join(', ')+'</div>')+'>+'+(dealTeam(d).length-1)+'</span>':'')+(isDormant(C(d.clientId))?' <span class="tag" style="border-color:var(--amber);color:var(--amber);font-size:9.5px;padding:1px 5px">cold</span>':'')+'</span>'+(hideMoney()?'':'<span class="money">'+money(d.revenue)+'</span>')+'</div>'+
         nextActionLine(d)+
         (lk.length?'<div class="link3">⬡ linked ×'+nbiz+' businesses</div>':'')+'</div>'}).join('')+
       '</div></div>'}).join('')+'</div>';
@@ -2936,7 +2939,7 @@ function mCloseOut(id,stage){
         '<div class="mut" style="font-size:12.5px;margin-top:8px;line-height:1.6;border-left:2px solid var(--gold2);padding-left:10px">Record the sale and ownership takes it from here — a task goes to them to enter the commission, and the split and payout land on this file automatically.</div>'))+
   '</div>'+
   '<div id="co-lost" style="display:none"><label>Why is this file closing out?</label><select id="co-reason">'+LOSTREASONS.map(r=>'<option>'+r+'</option>').join('')+'</select>'+
-    '<div class="mut" style="font-size:12px;margin:6px 0 0">The contact is parked as dormant — kept in full so anyone can reheat them later.</div></div>'+
+    '<div class="mut" style="font-size:12px;margin:6px 0 0">The contact moves to Cold — kept in full so anyone can warm them back up later.</div></div>'+
   '<div id="co-wait" style="display:none"><label>Follow up on</label><input type="date" id="co-follow" value="'+new Date(Date.now()+7*864e5).toISOString().slice(0,10)+'"></div>'+
   '<label style="margin-top:8px">What happened? <span class="mut" style="text-transform:none;letter-spacing:0">— required</span></label>'+
   '<textarea id="co-notes" rows="3" style="resize:vertical" placeholder="Short explanation for whoever opens this file next."></textarea>'+
@@ -2993,7 +2996,7 @@ function doCloseOut(id,stage){
       const killed=S.tasks.filter(t=>t.clientId===c.id&&!t.done);
       killed.forEach(t=>{const i=S.tasks.indexOf(t);if(i>-1){S.tasks.splice(i,1);markDel('tasks',t.id)}});
     }
-    toast('Closed out and parked as dormant — nothing deleted');
+    toast('Closed out and moved to Cold — nothing deleted');
   } else {
     const fu=g('co-follow');
     logAct(d.id,d.clientId,'Still waiting — '+notes);
@@ -3494,7 +3497,7 @@ function vClients(){
     .sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   if(ctypeFilter)list=list.filter(c=>getCtypes(c).indexOf(ctypeFilter)>-1);
   list=list.filter(matchPipeStage);
-  let h='<div class="sect-head"><h2>Contacts</h2><span class="cnt">'+list.length+(dormView==='past'?' past clients — they have bought from us before':(dormView?' dormant — parked until someone reheats them':(activeL?' in "'+esc(activeL.name)+'"':' being worked')))+'</span><span class="spacer"></span>'+
+  let h='<div class="sect-head"><h2>Contacts</h2><span class="cnt">'+list.length+(dormView==='past'?' past clients — they have bought from us before':(dormView?' cold or not interested — no tasks or follow-ups until someone warms them back up':(activeL?' in "'+esc(activeL.name)+'"':' being worked')))+'</span><span class="spacer"></span>'+
     '<input style="width:220px" placeholder="Filter by name / phone / email" value="'+esc(clientQ)+'" oninput="clientQ=this.value.toLowerCase();go(\'clients\')">'+
     '<select class="tfilter" style="margin-left:8px" onchange="filterType(this.value)"><option value="">All types</option>'+CTYPES.map(t=>'<option'+(t===ctypeFilter?' selected':'')+'>'+t+'</option>').join('')+'</select>'+
     '<select class="tfilter" style="margin-left:8px" title="Filter by pipeline" onchange="setPipeFilter(this.value)"><option value="">All pipelines</option>'+myPipes().map(p=>'<option value="'+p+'"'+(p===pipeFilter?' selected':'')+'>'+esc(PIPELABEL[p]||PIPES[p].name)+'</option>').join('')+'</select>'+
@@ -3503,9 +3506,9 @@ function vClients(){
     '<button class="btn small" style="margin-left:8px" onclick="mIntake()">+ New intake</button></div>';
   h+='<div class="ttabs" style="margin:2px 0 10px">'+
     '<button class="ttab'+(dormView?'':' on')+'" onclick="dormView=false;go(\'clients\')">Being worked · '+S.clients.filter(c=>!isDormant(c)).length+'</button>'+
-    '<button class="ttab'+(dormView===true?' on':'')+'" onclick="dormView=true;go(\'clients\')">Dormant · '+dormN+'</button>'+
+    '<button class="ttab'+(dormView===true?' on':'')+'" onclick="dormView=true;go(\'clients\')">Cold · '+dormN+'</button>'+
     '<button class="ttab'+(dormView==='past'?' on':'')+'" onclick="dormView=\'past\';go(\'clients\')">Past clients · '+pastN+'</button>'+
-    (list.length&&me.role!=='marketing'&&dormView!=='past'?'<button class="ttab" style="border-color:var(--gold2);color:var(--gold2)" onclick="bulkDormant('+(dormView?'false':'true')+')">'+(dormView?'Reheat all '+list.length+' shown':'Park all '+list.length+' shown as dormant')+'</button>':'')+'</div>';
+    (list.length&&me.role!=='marketing'&&dormView!=='past'?'<button class="ttab" style="border-color:var(--gold2);color:var(--gold2)" onclick="bulkDormant('+(dormView?'false':'true')+')">'+(dormView?'Move all '+list.length+' shown back to Warm':'Move all '+list.length+' shown to Cold')+'</button>':'')+'</div>';
   h+='<div class="ttabs" style="margin:2px 0 14px">'+
     '<button class="ttab'+(slSel?'':' on')+'" onclick="slSel=null;go(\'clients\')">Everyone</button>'+
     S.smartlists.map(l=>'<button class="ttab'+(slSel===l.id?' on':'')+'" onclick="slSel=\''+l.id+'\';go(\'clients\')">'+esc(l.name)+' · '+listMembers(l.q).length+
@@ -3524,7 +3527,7 @@ function vClients(){
       '<span class="rowacts"><button class="btn ghost small" title="Call" onclick="event.stopPropagation();browserCall(\''+c.id+'\')">📞</button><button class="btn ghost small" title="Text" onclick="event.stopPropagation();mSendText(\''+c.id+'\')">💬</button></span>'+
       '<span>'+esc(c.name)+'<small style="display:block;color:var(--mut);font-size:11.5px">'+esc(c.email||'')+'</small></span></div></td>'+
       '<td class="mut">'+esc(c.phone)+'</td><td class="mut">'+esc(c.source)+'</td><td>'+tempBadge(c)+dncBadge(c)+(ctypeBadges(c)||(!c.temp&&!c.doNotCall?'<span class="mut">&mdash;</span>':''))+'</td>'+
-      '<td style="font-size:12.5px;color:'+(isDormant(c)?'var(--mut)':((days===null||days>=30)?'var(--red)':'var(--mut)'))+'">'+(isDormant(c)?'dormant':lastTxt)+'</td>'+
+      '<td style="font-size:12.5px;color:'+(isDormant(c)?'var(--mut)':((days===null||days>=30)?'var(--red)':'var(--mut)'))+'">'+(isDormant(c)?statusOf(c).toLowerCase():lastTxt)+'</td>'+
       '<td>'+(open.length||'—')+'</td><td>'+(bizs.length?bizs.map(bz=>'<span class="tag" style="border-color:'+BIZCOLOR[bz]+';color:'+BIZCOLOR[bz]+'">'+BIZ[bz]+'</span>').join(' '):'<span class="mut">—</span>')+'</td></tr>'}).join('')+'</table></div>';
   return h;
 }
@@ -3590,14 +3593,14 @@ function vClient(id){
   let h='<button class="back" onclick="go(\'clients\')">← All contacts</button>';
   /* header band */
   h+='<div class="prof-head"><div class="avatar">'+esc(initials)+'</div><div style="flex:1;min-width:220px"><h1>'+esc(c.name)+'</h1>'+
-     '<div class="meta" style="margin-top:5px">'+tempBadge(c)+dncBadge(c)+(c.lang==='es'?'<span class="tag" style="border-color:#1f6f4a;color:#1f6f4a">Español</span> ':'')+ctypeBadges(c)+(c.pastClient?'<span class="tag gr">Past client — has bought from us</span> ':'')+(c.auditNeeded?'<span class="tag" style="border-color:var(--amber);color:var(--amber)">Needs audit — imported deal parked here</span> ':(isDormant(c)?'<span class="tag" style="border-color:var(--amber);color:var(--amber)">Dormant — not being worked</span> ':''))+(c.archived?'<span class="tag" style="border-color:var(--mut);color:var(--mut)">Archived in previous CRM</span> ':'')+'<span class="tag">'+esc(c.source)+'</span> '+bizs.map(b=>'<span class="tag" style="background:'+BIZCOLOR[b]+'18;border-color:'+BIZCOLOR[b]+'55;color:'+BIZCOLOR[b]+'">'+BIZ[b]+'</span>').join(' ')+
+     '<div class="meta" style="margin-top:5px">'+tempBadge(c)+dncBadge(c)+(c.lang==='es'?'<span class="tag" style="border-color:#1f6f4a;color:#1f6f4a">Español</span> ':'')+ctypeBadges(c)+(c.pastClient?'<span class="tag gr">Past client — has bought from us</span> ':'')+(c.auditNeeded?'<span class="tag" style="border-color:var(--amber);color:var(--amber)">Needs audit — imported deal parked here</span> ':'')+(c.archived?'<span class="tag" style="border-color:var(--mut);color:var(--mut)">Archived in previous CRM</span> ':'')+'<span class="tag">'+esc(c.source)+'</span> '+bizs.map(b=>'<span class="tag" style="background:'+BIZCOLOR[b]+'18;border-color:'+BIZCOLOR[b]+'55;color:'+BIZCOLOR[b]+'">'+BIZ[b]+'</span>').join(' ')+
      (open.length?' <span class="tag gr">'+open.length+' active deal'+(open.length===1?'':'s')+'</span>':'')+'</div></div>'+
      '<button class="btn call small" onclick="browserCall(\''+c.id+'\')"><svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012 4.2 2 2 0 014 2h3a2 2 0 012 1.7 12.8 12.8 0 00.7 2.8 2 2 0 01-.5 2L8.1 9.9a16 16 0 006 6l1.4-1.1a2 2 0 012-.5 12.8 12.8 0 002.8.7 2 2 0 011.7 2z"/></svg>Call</button>'+
      '<button class="btn ghost small" onclick="(function(){var e=document.getElementById(\'sc-in\');if(e){e.scrollIntoView({block:\'center\'});e.focus()}else mSendText(\''+c.id+'\')})()">Text</button>'+
      (c.email?'<button class="btn ghost small" onclick="mSendEmail(\''+c.id+'\')">Email</button>':'')+
      '<button class="btn ghost small" onclick="mAddAppt(\''+c.id+'\')">+ Appointment</button>'+
      '<button class="btn ghost small" onclick="mAddTask(\''+c.id+'\')">+ Task</button>'+
-     (me.role!=='marketing'?'<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="toggleDormant(\''+c.id+'\')">'+(isDormant(c)?'Reheat — start working this lead':'Park as dormant')+'</button>':'')+
+     statusPicker(c)+
      (me.role!=='marketing'?'<button class="btn small" onclick="mAddDeal(null,\''+c.id+'\')">+ New deal</button>':'')+'</div>';
   /* live status strip — where this person is at, right now */
   (function(){
@@ -3803,9 +3806,10 @@ function toggleDormant(cid){
     /* parking a lead clears its open follow-up so nobody's dashboard nags about it */
     const killed=S.tasks.filter(t=>t.clientId===cid&&!t.done);
     killed.forEach(t=>{const i=S.tasks.indexOf(t);if(i>-1){S.tasks.splice(i,1);markDel('tasks',t.id)}});
-    logAct(null,cid,'Parked as dormant'+(killed.length?' — '+killed.length+' open follow-up cleared':''));
-  } else logAct(null,cid,'Reheated — back in the working list');
-  save();toast(c.dormant?'Parked as dormant':'Reheated — this lead is back in play');go('client',cid);
+    c.temp='Cold';c.parkedAt=new Date().toISOString();
+    logAct(null,cid,'Lead moved to Cold'+(killed.length?' — '+killed.length+' open follow-up cleared':''));
+  } else {c.temp='Warm';logAct(null,cid,'Lead marked Warm — back in the working list');}
+  save();toast(c.dormant?'Moved to Cold':'Marked Warm — this lead is back in play');go('client',cid);
 }
 function bulkDormant(makeDormant){
   if(me.role==='marketing')return;
@@ -3814,16 +3818,16 @@ function bulkDormant(makeDormant){
   list=list.filter(c=>dormView==='past'?c.pastClient:(dormView?isDormant(c)&&!c.pastClient:!isDormant(c)))
     .filter(c=>!clientQ||c.name.toLowerCase().includes(clientQ)||c.phone.includes(clientQ)||(c.email||'').toLowerCase().includes(clientQ));
   if(!list.length)return;
-  if(!confirm((makeDormant?'Park ':'Reheat ')+list.length+' contact'+(list.length===1?'':'s')+'?'+(makeDormant?' Their open follow-up tasks are cleared. Nothing is deleted — they stay searchable and callable in the Dormant tab.':'')))return;
+  if(!confirm((makeDormant?'Move ':'Mark Warm: ')+list.length+' contact'+(list.length===1?'':'s')+(makeDormant?' to Cold':'')+'?'+(makeDormant?' Their open follow-up tasks are cleared. Nothing is deleted — they stay searchable and callable in the Cold tab.':'')))return;
   let cleared=0;
   list.forEach(c=>{
-    c.dormant=!!makeDormant;
+    c.dormant=!!makeDormant; if(makeDormant){if(c.temp!=='Not interested')c.temp='Cold'}else c.temp='Warm';
     if(makeDormant){
       const killed=S.tasks.filter(t=>t.clientId===c.id&&!t.done);
       killed.forEach(t=>{const i=S.tasks.indexOf(t);if(i>-1){S.tasks.splice(i,1);markDel('tasks',t.id)}cleared++});
     }
   });
-  save();toast((makeDormant?'Parked ':'Reheated ')+list.length+' contact'+(list.length===1?'':'s')+(cleared?' · '+cleared+' follow-up cleared':''));
+  save();toast((makeDormant?'Moved to Cold: ':'Marked Warm: ')+list.length+' contact'+(list.length===1?'':'s')+(cleared?' · '+cleared+' follow-up cleared':''));
   dormView=!!makeDormant;go('clients');
 }
 function addNote(cid){
@@ -4687,7 +4691,36 @@ window.addEventListener('message',function(e){var d=e.data;if(!d||d.rl!=='autodi
    task, and — key for cold-list dialing — claim/assign the lead into an agent's bucket so
    they own and work it. In an auto-dial session it holds the next call until Save or Skip. */
 function meId(){return me.id==='admin'?realUid():me.id;}
-function tempBadge(c){ if(!c||!c.temp)return ''; var col=c.temp==='Hot'?'#C0392B':(c.temp==='Warm'?'#E0A93B':'#5B7FA6'); return '<span class="tag" style="border-color:'+col+';color:'+col+';background:'+col+'18;font-weight:700">'+esc(c.temp)+' lead</span> '; }
+/* LEAD STATUS (Carlos, 2026-12-28): one plain status on every lead instead of "dormant", which
+   nobody understood. Hot, Warm, Cold, Not interested. Cold and Not interested leads are out of
+   the dashboards and carry no tasks or follow-ups (that is what "dormant" did under the hood,
+   and c.dormant still drives it); a text from them brings them back. */
+const LEAD_STATUS=['Hot','Warm','Cold','Not interested'];
+const STATUS_COLOR={Hot:'#C0392B',Warm:'#E0A93B',Cold:'#5B7FA6','Not interested':'#7A7F87'};
+function statusOf(c){ if(!c)return ''; if(c.temp==='Not interested')return 'Not interested'; if(isDormant(c)||c.temp==='Cold')return 'Cold'; return (c.temp==='Hot'||c.temp==='Warm')?c.temp:''; }
+function tempBadge(c){ var st=statusOf(c); if(!st)return ''; var col=STATUS_COLOR[st]; return '<span class="tag" style="border-color:'+col+';color:'+col+';background:'+col+'18;font-weight:700">'+esc(st==='Not interested'?st:st+' lead')+'</span> '; }
+function setLeadStatus(cid,st,why,quiet){
+  const c=C(cid);if(!c||me.role==='marketing'||LEAD_STATUS.indexOf(st)<0)return;
+  if(statusOf(c)===st&&!why)return;
+  const now=new Date().toISOString(), by=me.id==='admin'?realUid():me.id;
+  c.temp=st;
+  if(st==='Hot'||st==='Warm'){
+    c.dormant=false; if(st==='Hot'){c.hotAt=now;c.hotBy=by;if(why)c.hotWhy=why}
+    logAct(null,cid,'Lead marked '+st+(why?': '+why:'')+'.');
+  }else{
+    c.dormant=true;c.parkedAt=now;c.parkedBy=by;
+    const killed=S.tasks.filter(t=>t.clientId===cid&&!t.done);
+    killed.forEach(t=>{const i=S.tasks.indexOf(t);if(i>-1){S.tasks.splice(i,1);markDel('tasks',t.id)}});
+    logAct(null,cid,(st==='Cold'?'Lead moved to Cold':'Lead marked Not interested')+(why?' because '+why:'')+(killed.length?' \u2014 '+killed.length+' open task'+(killed.length>1?'s':'')+' cleared':'')+'. No tasks or follow-ups while it is here; a text from them brings it back.');
+  }
+  save();if(!quiet){toast(c.name+': '+st);refresh()}
+}
+function statusPicker(c){
+  if(me.role==='marketing')return '';
+  const cur=statusOf(c);
+  return '<span class="st-pick" title="Lead status">'+LEAD_STATUS.map(st=>{const col=STATUS_COLOR[st], on=cur===st;
+    return '<button onclick="setLeadStatus(\''+c.id+'\',\''+st+'\')" style="border:1px solid '+col+';color:'+(on?'#fff':col)+';background:'+(on?col:'transparent')+';font-weight:'+(on?700:600)+'">'+st+'</button>'}).join('')+'</span>';
+}
 function dncBadge(c){ return (c&&c.doNotCall)?'<span class="tag" style="border-color:#C0392B;color:#C0392B;font-weight:700">Do not call</span> ':''; }
 /* The wrap-up card renders inside the Suite phone box (same stack, under the call that
    just ended). We send it the data it needs; the agent fills it there; its Save posts the
@@ -4704,8 +4737,9 @@ function callWrapUp(cid, duringAuto){
 function applyWrap(p){
   if(!p||!p.cid)return; var c=C(p.cid); if(!c)return;
   var acts=[];
-  if(p.temp==='Not interested'){ c.doNotCall=true; if(!isDormant(c))c.dormant=true; acts.push('Marked not interested — set to do-not-call.'); }
-  else if(p.temp){ c.temp=p.temp; if(c.doNotCall)delete c.doNotCall; acts.push('Lead marked '+p.temp+'.'); }
+  if(p.temp==='Not interested'){ c.temp='Not interested'; c.doNotCall=true; if(!isDormant(c)){c.dormant=true;c.parkedAt=new Date().toISOString()} acts.push('Marked not interested — set to do-not-call.'); }
+  else if(p.temp==='Cold'){ c.temp='Cold'; if(!isDormant(c)){c.dormant=true;c.parkedAt=new Date().toISOString()} acts.push('Lead moved to Cold.'); }
+  else if(p.temp){ c.temp=p.temp; c.dormant=false; if(p.temp==='Hot')c.hotAt=new Date().toISOString(); if(c.doNotCall)delete c.doNotCall; acts.push('Lead marked '+p.temp+'.'); }
   if(p.agentId){
     var prev=c.assignedTo||c.genBy;
     c.assignedTo=p.agentId; c.genBy=p.agentId;
@@ -5932,7 +5966,7 @@ function saveNewDeal(){
   S.deals.push(d);_pbAfter(d);if(pipe==='h2m_of')try{ensureOfStageTasks(d,0);}catch(e){}logAct(d.id,d.clientId,'Deal opened in '+PIPES[pipe].name+' — '+d.type+'.');
   /* a new deal on a parked or past client puts them back in play automatically */
   if(d.clientId){const cc=C(d.clientId);
-    if(cc&&cc.dormant){cc.dormant=false;logAct(null,d.clientId,'Reheated automatically — new deal opened.');}}
+    if(cc&&cc.dormant){cc.dormant=false;cc.temp='Warm';logAct(null,d.clientId,'Lead marked Warm automatically — new deal opened.');}}
   save();closeAll();pipeSel=pipe;
   /* land back on the client's profile — that's where you were and where the new deal now shows.
      Only an H2M acquisition (no client) drops you on the pipeline board instead. */
@@ -6468,7 +6502,7 @@ function mAddAppt(clientId,dateStr){
   '<div class="frow"><div><label>Assign to</label><select id="ma-agent">'+S.users.filter(u=>u.role!=='marketing').map(u=>'<option value="'+u.id+'"'+(u.id===(me.id==='admin'?realUid():me.id)?' selected':'')+'>'+esc(u.name)+(u.id===(me.id==='admin'?realUid():me.id)?' (me)':'')+'</option>').join('')+'</select></div>'+
   '<div><label>Vertical</label><select id="ma-biz">'+Object.keys(BIZ).map(b=>'<option value="'+b+'"'+(b===defBiz?' selected':'')+'>'+BIZ[b]+'</option>').join('')+'</select></div></div>'+
   '<div class="frow"><div><label>Date</label><input id="ma-date" type="date" value="'+today+'"></div><div><label>Time</label><input id="ma-time" type="time" value="10:00"></div></div>'+
-  '<div class="frow"><div><label>Type</label><select id="ma-type"><option>Consult</option><option>Showing</option><option>Listing Appt</option><option>Closing</option><option>Follow-up</option></select></div>'+
+  '<div class="frow"><div><label>Type</label><select id="ma-type"><option>Consult</option><option>Phone call</option><option>Showing</option><option>Walkthrough</option><option>Listing Appt</option><option>Closing</option><option>Follow-up</option></select></div>'+
   '<div><label>Repeat weekly</label><select id="ma-rep"><option value="1">Just once</option><option value="2">2 weeks</option><option value="4">4 weeks</option><option value="8">8 weeks</option><option value="12">12 weeks</option></select></div></div>'+
   '<button class="btn" style="margin-top:18px" onclick="saveAppt()">Book appointment</button>');
   document.getElementById('ma-agent').onchange=e=>{const u=U(e.target.value);if(u&&u.business)document.getElementById('ma-biz').value=u.business;};
@@ -8117,12 +8151,12 @@ function scFuText(cid){
 function scPark(cid){
   const c=C(cid);if(!c||me.role==='marketing')return;
   const now=new Date().toISOString();
-  c.dormant=true;c.parkedAt=now;c.parkedBy=me.id==='admin'?realUid():me.id;
+  c.dormant=true;c.parkedAt=now;c.parkedBy=me.id==='admin'?realUid():me.id; if(c.temp!=='Not interested')c.temp='Cold';
   c.sc=Object.assign({},c.sc||{},{handledAt:now});
   const killed=S.tasks.filter(t=>t.clientId===cid&&!t.done);
   killed.forEach(t=>{const i=S.tasks.indexOf(t);if(i>-1){S.tasks.splice(i,1);markDel('tasks',t.id)}});
-  logAct(null,cid,'Parked as dormant from the follow-up queue'+(killed.length?' \u2014 '+killed.length+' open task'+(killed.length>1?'s':'')+' cleared':'')+'.');
-  save();refresh();toast(c.name+' is dormant. No tasks, no follow-ups.');
+  logAct(null,cid,'Lead moved to Cold from the follow-up queue'+(killed.length?' \u2014 '+killed.length+' open task'+(killed.length>1?'s':'')+' cleared':'')+'.');
+  save();refresh();toast(c.name+' moved to Cold. No tasks, no follow-ups.');
 }
 /* "AI reply" on a queue row: hand the waiting text to the agent. Same as turning the lead's
    switch on in the thread; the agent answers within about a minute, 9am to 8pm. (Carlos, 2026-12-22) */
@@ -8201,6 +8235,43 @@ function vCallLog(){
   if(rows.length>lim)h+='<div class="sc-fu-more" onclick="clMore=true;refresh()">Show all '+rows.length+'</div>';
   return h+'</div>';
 }
+/* ---------- hot leads ----------
+   Carlos, 2026-12-28: one queue the sales agents can read at a glance: these are the hot leads,
+   why each one is hot, and what happens next. A lead is hot when a person marks it Hot or when
+   the text agent does (it booked a call or a visit, or the lead asked to see a home now).
+   Owners and the manager see the whole team; an agent sees the leads they work. */
+let hotMore=false;
+function hotRows(){
+  const mgr=seesTeam(), mid=me.id==='admin'?realUid():me.id, nowIso=new Date(NOW().getTime()-36e5).toISOString().slice(0,16);
+  return S.clients.filter(c=>!c.archived&&statusOf(c)==='Hot'&&(mgr||worksLead(c,mid))).map(c=>{
+    const dl=S.deals.find(d=>d.clientId===c.id), own=c.assignedTo||(dl&&dl.agentId)||c.genBy||'';
+    const ap=S.appts.filter(a=>a.clientId===c.id&&!a.done&&String(a.dt)>=nowIso).sort((a,b)=>String(a.dt).localeCompare(String(b.dt)))[0]||null;
+    let last=null;S.touches.forEach(t=>{if(t.clientId===c.id&&/^(text|call)_(in|out)$/.test(t.kind||'')&&(!last||String(t.ts)>String(last.ts)))last=t});
+    return {c:c,own:own,ap:ap,last:last,waiting:!!(last&&last.kind==='text_in'),at:c.hotAt||c.createdAt||''};
+  }).sort((a,b)=>{const x=a.ap?String(a.ap.dt):'9', y=b.ap?String(b.ap.dt):'9';return x!==y?x.localeCompare(y):String(b.at).localeCompare(String(a.at))});
+}
+function apptWhen(a){try{const d=new Date(a.dt), t=new Date(NOW()), day=d.toDateString()===t.toDateString()?'Today':(d.toDateString()===new Date(t.getTime()+864e5).toDateString()?'Tomorrow':d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}));
+  return day+' '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}catch(_e){return String(a.dt)}}
+function vHotLeads(){
+  const rows=hotRows(); if(!rows.length)return '';
+  const mgr=seesTeam(), booked=rows.filter(x=>x.ap).length;
+  let h='<div class="card" style="margin-top:14px;padding:0;border-color:#C0392B55" id="hot-leads"><div class="sc-lhead"><b style="color:#C0392B">Hot leads</b>'+
+    '<span class="sc-wait" style="background:#C0392B">'+rows.length+'</span>'+(booked?'<small style="color:var(--mut);font-size:11.5px;margin-left:8px">'+booked+' with an appointment</small>':'')+
+    '<span class="spacer" style="flex:1"></span><small style="color:var(--mut);font-size:11.5px">work these first</small></div>';
+  const lim=hotMore?80:8;
+  rows.slice(0,lim).forEach(x=>{
+    const c=x.c, who=x.own?U(x.own).name.split(' ')[0]:'Unassigned';
+    const next=x.ap?'<span class="cl-tag" style="color:var(--green)">'+esc(x.ap.type||'Appointment')+': '+esc(apptWhen(x.ap))+(x.ap.by==='agent'?' \u00b7 set by the text agent':'')+'</span>'
+      :(x.waiting?'<span class="cl-tag" style="color:var(--red)">Texted us, waiting on a reply</span>':'<span class="cl-tag" style="color:var(--amber)">No appointment yet</span>');
+    h+='<div class="cl-row"><div class="cl-main"><b onclick="go(\'client\',\''+c.id+'\')">'+esc(c.name)+'</b>'+(mgr?'<span class="sc-wq-who">'+esc(who)+'</span>':'')+next+
+      '<small>'+esc(c.hotWhy||'Marked hot')+(c.phone?' \u00b7 '+esc(fmtPhone(c.phone)):'')+(x.at?' \u00b7 hot '+scFuAgo((NOW()-new Date(x.at))/864e5)+((NOW()-new Date(x.at))/864e5<1?'':' ago'):'')+'</small></div>'+
+      (c.phone?'<button class="btn call small" onclick="browserCall(\''+c.id+'\')">Call</button>':'')+
+      '<button class="btn ghost small" onclick="go(\'client\',\''+c.id+'\')">Open</button>'+
+      '<button class="btn ghost small" title="Not hot any more: keeps the lead, takes it off this list" onclick="event.stopPropagation();setLeadStatus(\''+c.id+'\',\'Warm\')">Warm</button></div>';
+  });
+  if(rows.length>lim)h+='<div class="sc-fu-more" onclick="hotMore=true;refresh()">Show all '+rows.length+'</div>';
+  return h+'</div>';
+}
 /* ---------- new leads and who has them ----------
    Every lead that came in or was handed to someone in the last 3 days: who has it, when they
    got it, and whether anyone has reached out yet. An agent sees the leads given to them. */
@@ -8267,7 +8338,7 @@ function vScWaiting(home){
         '<button class="btn ghost small" onclick="event.stopPropagation();scFuText(\''+c.id+'\')" title="Open the thread and answer it yourself">Text</button>'+
         '<a class="btn ghost small" href="tel:'+esc(String(c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
         '<button class="btn ghost small" onclick="event.stopPropagation();scWqHandled(\''+c.id+'\')" title="Someone already answered another way. Takes it off this list.">Taken care of</button>'+
-        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+c.id+'\')" title="Cold lead: moves it to dormant and clears its tasks and follow-ups. A text from them brings it back.">Move to dormant</button></div></div>';
+        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+c.id+'\')" title="Moves the lead to Cold and clears its tasks and follow-ups. A text from them brings it back.">Move to cold</button></div></div>';
   });
   if(rows.length>lim)h+='<div class="sc-fu-more" onclick="scWqMore=true;refresh()">Show all '+rows.length+'</div>';
   return h+'</div>';
@@ -8314,7 +8385,7 @@ function vScFollow(home){
       '<div class="sc-fu-acts">'+(stop?'':'<button class="btn small" onclick="event.stopPropagation();scFuText(\''+x.c.id+'\')">Text</button>')+
         '<a class="btn ghost small" href="tel:'+esc(String(x.c.phone).replace(/[^\d+]/g,''))+'" onclick="event.stopPropagation()">Call</a>'+
         '<button class="btn ghost small" onclick="event.stopPropagation();scFuLater(\''+x.c.id+'\')" title="Hides it from this list for 3 days">Handle later</button>'+
-        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+x.c.id+'\')" title="Cold lead: moves it to dormant and clears its tasks and follow-ups. A text from them brings it back.">Move to dormant</button></div></div>';
+        '<button class="btn ghost small" style="border-color:var(--amber);color:var(--amber)" onclick="event.stopPropagation();scPark(\''+x.c.id+'\')" title="Moves the lead to Cold and clears its tasks and follow-ups. A text from them brings it back.">Move to cold</button></div></div>';
   });
   const shown=Math.min(rows.length,lim), max=Math.min(rows.length,cap);
   if(max>shown)h+='<div class="sc-fu-more" onclick="scFuMore=true;refresh()">Show all '+max+(tab==='today'?' for today':'')+'</div>';
