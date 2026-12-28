@@ -3536,14 +3536,15 @@ function doMergeGroup(ids){
 function vClients(){
   const activeL=S.smartlists.find(x=>x.id===slSel);
   let list=activeL?listMembers(activeL.q):S.clients.slice();
-  const dormN=S.clients.filter(c=>isDormant(c)&&!c.pastClient).length;
+  const agedN=S.clients.filter(c=>isDormant(c)&&!c.pastClient&&c.temp==='Aged out').length;
+  const dormN=S.clients.filter(c=>isDormant(c)&&!c.pastClient&&c.temp!=='Aged out').length;
   const pastN=S.clients.filter(c=>c.pastClient).length;
-  list=list.filter(c=>clientQ?true:(dormView==='past'?c.pastClient:(dormView?isDormant(c)&&!c.pastClient:!isDormant(c))));
+  list=list.filter(c=>clientQ?true:(dormView==='past'?c.pastClient:(dormView==='aged'?(isDormant(c)&&!c.pastClient&&c.temp==='Aged out'):(dormView===true?(isDormant(c)&&!c.pastClient&&c.temp!=='Aged out'):!isDormant(c)))));
   list=list.filter(c=>!clientQ||c.name.toLowerCase().includes(clientQ)||c.phone.includes(clientQ)||(c.email||'').toLowerCase().includes(clientQ))
     .sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   if(ctypeFilter)list=list.filter(c=>getCtypes(c).indexOf(ctypeFilter)>-1);
   list=list.filter(matchPipeStage);
-  let h='<div class="sect-head"><h2>Contacts</h2><span class="cnt">'+list.length+(dormView==='past'?' past clients — they have bought from us before':(dormView?' cold or not interested — no tasks or follow-ups until someone warms them back up':(activeL?' in "'+esc(activeL.name)+'"':' being worked')))+'</span><span class="spacer"></span>'+
+  let h='<div class="sect-head"><h2>Contacts</h2><span class="cnt">'+list.length+(dormView==='past'?' past clients — they have bought from us before':(dormView==='aged'?' aged out — no activity in 180+ days, tasks cleared; a text from them brings it back':(dormView?' cold or not interested — no tasks or follow-ups until someone warms them back up':(activeL?' in "'+esc(activeL.name)+'"':' being worked'))))+'</span><span class="spacer"></span>'+
     '<input style="width:220px" placeholder="Filter by name / phone / email" value="'+esc(clientQ)+'" oninput="clientQ=this.value.toLowerCase();go(\'clients\')">'+
     '<select class="tfilter" style="margin-left:8px" onchange="filterType(this.value)"><option value="">All types</option>'+CTYPES.map(t=>'<option'+(t===ctypeFilter?' selected':'')+'>'+t+'</option>').join('')+'</select>'+
     '<select class="tfilter" style="margin-left:8px" title="Filter by pipeline" onchange="setPipeFilter(this.value)"><option value="">All pipelines</option>'+myPipes().map(p=>'<option value="'+p+'"'+(p===pipeFilter?' selected':'')+'>'+esc(PIPELABEL[p]||PIPES[p].name)+'</option>').join('')+'</select>'+
@@ -3553,6 +3554,7 @@ function vClients(){
   h+='<div class="ttabs" style="margin:2px 0 10px">'+
     '<button class="ttab'+(dormView?'':' on')+'" onclick="dormView=false;go(\'clients\')">Being worked · '+S.clients.filter(c=>!isDormant(c)).length+'</button>'+
     '<button class="ttab'+(dormView===true?' on':'')+'" onclick="dormView=true;go(\'clients\')">Cold · '+dormN+'</button>'+
+    '<button class="ttab'+(dormView==='aged'?' on':'')+'" onclick="dormView=\'aged\';go(\'clients\')">Aged out · '+agedN+'</button>'+
     '<button class="ttab'+(dormView==='past'?' on':'')+'" onclick="dormView=\'past\';go(\'clients\')">Past clients · '+pastN+'</button>'+
     (list.length&&me.role!=='marketing'&&dormView!=='past'?'<button class="ttab" style="border-color:var(--gold2);color:var(--gold2)" onclick="bulkDormant('+(dormView?'false':'true')+')">'+(dormView?'Move all '+list.length+' shown back to Warm':'Move all '+list.length+' shown to Cold')+'</button>':'')+'</div>';
   h+='<div class="ttabs" style="margin:2px 0 14px">'+
@@ -4741,9 +4743,12 @@ function meId(){return me.id==='admin'?realUid():me.id;}
    nobody understood. Hot, Warm, Cold, Not interested. Cold and Not interested leads are out of
    the dashboards and carry no tasks or follow-ups (that is what "dormant" did under the hood,
    and c.dormant still drives it); a text from them brings them back. */
-const LEAD_STATUS=['Hot','Warm','Cold','Not interested'];
-const STATUS_COLOR={Hot:'#C0392B',Warm:'#E0A93B',Cold:'#5B7FA6','Not interested':'#7A7F87'};
-function statusOf(c){ if(!c)return ''; if(c.temp==='Not interested')return 'Not interested'; if(isDormant(c)||c.temp==='Cold')return 'Cold'; return (c.temp==='Hot'||c.temp==='Warm')?c.temp:''; }
+const LEAD_STATUS=['Hot','Warm','Cold','Not interested','Aged out'];
+const STATUS_COLOR={Hot:'#C0392B',Warm:'#E0A93B',Cold:'#5B7FA6','Not interested':'#7A7F87','Aged out':'#8A7A5B'};
+/* Aged out = lost contact: no activity in 180+ days. Parked like Cold (out of the working
+   list, no tasks/follow-ups) but kept as its own status/filter so a dead lead reads as
+   "aged out", not something an agent chose. */
+function statusOf(c){ if(!c)return ''; if(c.temp==='Not interested')return 'Not interested'; if(c.temp==='Aged out')return 'Aged out'; if(isDormant(c)||c.temp==='Cold')return 'Cold'; return (c.temp==='Hot'||c.temp==='Warm')?c.temp:''; }
 function tempBadge(c){ var st=statusOf(c); if(!st)return ''; var col=STATUS_COLOR[st]; return '<span class="tag" style="border-color:'+col+';color:'+col+';background:'+col+'18;font-weight:700">'+esc(st==='Not interested'?st:st+' lead')+'</span> '; }
 function setLeadStatus(cid,st,why,quiet){
   const c=C(cid);if(!c||me.role==='marketing'||LEAD_STATUS.indexOf(st)<0)return;
@@ -4757,7 +4762,8 @@ function setLeadStatus(cid,st,why,quiet){
     c.dormant=true;c.parkedAt=now;c.parkedBy=by;
     const killed=S.tasks.filter(t=>t.clientId===cid&&!t.done);
     killed.forEach(t=>{const i=S.tasks.indexOf(t);if(i>-1){S.tasks.splice(i,1);markDel('tasks',t.id)}});
-    logAct(null,cid,(st==='Cold'?'Lead moved to Cold':'Lead marked Not interested')+(why?' because '+why:'')+(killed.length?' \u2014 '+killed.length+' open task'+(killed.length>1?'s':'')+' cleared':'')+'. No tasks or follow-ups while it is here; a text from them brings it back.');
+    if(st==='Aged out'){c.agedOutAt=now;}
+    logAct(null,cid,(st==='Cold'?'Lead moved to Cold':st==='Aged out'?'Lead aged out \u2014 no activity 180+ days':'Lead marked Not interested')+(why?' because '+why:'')+(killed.length?' \u2014 '+killed.length+' open task'+(killed.length>1?'s':'')+' cleared':'')+'. No tasks or follow-ups while it is here; a text from them brings it back.');
   }
   save();if(!quiet){toast(c.name+': '+st);refresh()}
 }
