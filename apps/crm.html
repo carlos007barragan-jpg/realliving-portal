@@ -1679,10 +1679,10 @@ function renderNav(){
 /* ================= SHELL ================= *//* ================= SHELL ================= *//* ================= SHELL ================= */
 let page='dash', propTab='avail', propCat='', profFull=false, histFull=false, dormView=false, pageArg=null, pipeSel=null, bizSel=null, boardFilter='', dashFilter='ALL', dashTab='today', scAg='ALL', scDays=7, velPipe='h2m_dispo', repTab='perf', trendRange='M', profTab='all', taskFull=false, calMode='month', calOff=0, calWOff=0, calBiz='ALL', setTab='general', fuDone=false, commKind='ALL';
 function refresh(){go(page,pageArg)}
-/* Who sees the whole team's notifications (Carlos, 2026-12-29): the two owners and Paul. Everyone
+/* Who sees the whole team's notifications (Carlos, 2026-12-29): the two owners, Paul, and Andrés as Laylani's assistant. Everyone
    else -- agents, assistants, marketing, other managers -- sees only what belongs to the leads
    they work. A seat can also be given the whole feed with bellAll:true. */
-function bellAll(){const id=me.id==='admin'?realUid():me.id;return me.role==='owner'||id==='u3'||!!(me&&me.bellAll);}
+function bellAll(){const id=me.id==='admin'?realUid():me.id;return me.role==='owner'||id==='u3'||id==='u7'||!!(me&&me.bellAll);}
 function bellSeenKey(){return 'rl_bell_'+(me.id==='admin'?realUid():me.id);}
 function bellLastSeen(){try{return localStorage.getItem(bellSeenKey())||'1970-01-01T00:00:00.000Z';}catch(e){return '1970-01-01T00:00:00.000Z';}}
 function bellFeed(){
@@ -1791,12 +1791,16 @@ function bellFeed(){
   /* Missed calls ride at the top of the bell \u2014 a caller is a hotter signal than a form fill. */
   let calls=[];
   try{calls=callbackItems().map(t=>{const c=t.clientId?C(t.clientId):null;return {hot:true,tid:t.id,id:t.clientId||'',name:c?c.name:'Unknown number',from:t.from||(c&&c.phone)||'',vm:t.outcome==='voicemail',assignee:t.agentId,ts:t.ts};});}catch(_){}
-  return calls.concat(items);
+  /* For the people who see the whole team, mark what is actually theirs to work, so the panel
+     can put it first under its own heading (Carlos, 2026-12-29, for Andrés). */
+  const out=calls.concat(items);
+  if(ALL)out.forEach(x=>{const c=x.id?C(x.id):null; x.forMe=!!(x.task||x.dealAssign||x.assignee===meId||(c&&worksLead(c,meId)))});
+  return out;
 }
 function bellPanelHtml(feed,seen){
   let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">'+(bellAll()?'everything across the team':'your leads: calls, replies, assignments, tasks, updates')+' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span>'+(('Notification' in window)&&Notification.permission==='default'?' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellDesktopAsk()">turn on pop-up alerts</span>':'')+'</span></div>';
   if(!feed.length){h+='<div class="bempty">Nothing new \u2014 no missed calls or new leads.</div>';return h;}
-  h+=feed.map(x=>{
+  const row=x=>{
     const un=(x.ts||'')>seen;const ag=U(x.assignee);
     if(x.hot){
       const open=x.id?"bellOpen('"+x.id+"')":"(function(){var p=document.getElementById('bellpanel');if(p)p.style.display='none';go('comms');})()";
@@ -1807,7 +1811,13 @@ function bellPanelHtml(feed,seen){
     if(x.dealAssign){const od=x.id?"bellOpen('"+x.id+"')":"(function(){var p=document.getElementById('bellpanel');if(p)p.style.display='none';openDeal('"+x.dealId+"')})()";
       return '<div class="bitem'+(un?' unread':'')+'" onclick="'+od+'"><b>\ud83d\udce5 Added to a lead \u2014 '+esc(x.name)+'</b><small>'+esc(x.source||'')+' \u00b7 '+fdate(x.ts)+'</small></div>';}
     return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>'+(x.assignedNew?'\ud83d\udce5 Lead assigned \u2014 ':x.web?(x.again?'New website inquiry \u2014 ':'New lead submitted \u2014 '):'')+esc(x.name)+'</b><small>'+esc(x.source||'lead')+' \u00b7 '+(x.assignedNew&&ag?'to '+esc(ag.name):'assigned to '+esc(ag?ag.name:'unassigned'))+' \u00b7 '+fdate(x.ts)+'</small></div>';
-  }).join('');
+  };
+  const mineL=bellAll()?feed.filter(x=>x.forMe):[], restL=bellAll()?feed.filter(x=>!x.forMe):feed;
+  const head=(t,n)=>'<div style="padding:7px 14px 5px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut,#7a8597);background:rgba(127,127,127,.07)">'+t+' \u00b7 '+n+'</div>';
+  if(bellAll()){
+    h+=head('Yours to work',mineL.length)+(mineL.length?mineL.map(row).join(''):'<div class="bempty" style="padding:10px 14px">Nothing waiting on you.</div>');
+    if(restL.length)h+=head('Rest of the team',restL.length)+restL.map(row).join('');
+  }else h+=restL.map(row).join('');
   return h;
 }
 /* A short two-note bell, made in the browser so there is no sound file to load. Browsers
@@ -1861,7 +1871,7 @@ function renderBell(){
   const btn=document.getElementById('bellbtn');if(!btn)return;
   const feed=bellFeed();const seen=bellLastSeen();
   try{bellAnnounce(feed)}catch(e){}
-  const unread=feed.filter(x=>(x.ts||'')>seen).length;
+  const unread=feed.filter(x=>(x.ts||'')>seen).length, mineUnread=feed.filter(x=>x.forMe&&(x.ts||'')>seen).length;
   const badge=document.getElementById('bellbadge');
   if(badge){if(unread>0){badge.style.display='flex';badge.textContent=unread>99?'99+':String(unread);}else{badge.style.display='none';}}
   const p=document.getElementById('bellpanel');
