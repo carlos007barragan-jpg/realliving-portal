@@ -2473,8 +2473,9 @@ function itRender(){
     h+='<div class="frow"><div>'+itField('it-name','Client name',IT.name)+'</div><div>'+itField('it-phone','Phone',IT.phone,'(816) 555-0100')+'</div></div>'+
        '<div class="frow"><div>'+itField('it-email','Email',IT.email)+'</div><div><label>Lead source</label><select id="it-src">'+SOURCES.map(x=>'<option'+(IT.source===x?' selected':'')+'>'+x+'</option>').join('')+'</select></div></div>'+
        '<div class="frow"><div>'+itField('it-sname','Spouse / co-buyer name',IT.spouseName)+'</div><div>'+itField('it-sphone','Spouse phone',IT.spousePhone)+'</div></div>'+
-       (IT.dupe?'<div class="card" style="border-color:var(--red);padding:12px 16px;margin-top:10px"><b style="color:var(--red)">Possible duplicate:</b> this phone or email matches <b>'+esc(IT.dupe.name)+'</b>.'+
-         '<div style="margin-top:8px"><button class="btn small" onclick="itUseExisting()">Use existing — add opportunities to their profile</button> '+
+       (IT.dupe?'<div class="card" style="border-color:var(--red);padding:12px 16px;margin-top:10px"><b style="color:var(--red)">Duplicate client:</b> this '+esc(IT.dupeWhy||'phone or email')+' is already on file for <b>'+esc(IT.dupe.name)+'</b>.'+
+         '<div class="mut" style="font-size:12.5px;margin-top:4px">'+esc(dupeInfo(IT.dupe))+'</div>'+
+         '<div style="margin-top:8px"><button class="btn small" onclick="closeAll();go(\'client\',\''+IT.dupe.id+'\')">Open their profile</button> <button class="btn small" onclick="itUseExisting()">Use existing — add opportunities to their profile</button> '+
          '<button class="btn ghost small" onclick="IT.dupe=null;IT.forceNew=true;itNext()">This is someone else — create new</button></div></div>':'');
   }
   if(IT.step===2){
@@ -2517,8 +2518,8 @@ function itNext(){
     if(!IT.existingId&&!(IT.name||'').trim()){toast('Client name first');return}
     if(!IT.existingId&&!IT.forceNew){
       const pd=(IT.phone||'').replace(/\D/g,'').slice(-10);const em=(IT.email||'').toLowerCase().trim();
-      const dupe=S.clients.find(c=>(pd&&(c.phone||'').replace(/\D/g,'').slice(-10)===pd)||(em&&(c.email||'').toLowerCase()===em));
-      if(dupe){IT.dupe=dupe;itRender();return}
+      const dd=findDupe(IT.phone,IT.name,em);
+      if(dd){IT.dupe=dd.c;IT.dupeWhy=dd.why;itRender();return}
     }
   }
   if(IT.step===2&&!Object.keys(IT.opps).length){toast('Pick at least one opportunity');return}
@@ -3495,16 +3496,24 @@ function vAutomations(){
    extras into one keeper. Every deal, task, note, call and appointment is
    re-pointed to the keeper; the keeper fills any blank fields from the
    duplicate; the duplicate is soft-deleted so it syncs away everywhere. */
-function dupeGroups(){
-  const by={};
-  (S.clients||[]).forEach(function(c){
-    if(!c||c.archived)return;
-    const k=digits10(c.phone); if(k.length<10)return;
-    (by[k]=by[k]||[]).push(c);
-  });
-  return Object.keys(by).map(function(k){return by[k];}).filter(function(g){return g.length>1;})
-    .map(function(g){return g.slice().sort(function(a,b){return String(a.createdAt||'').localeCompare(String(b.createdAt||''));});});
+function dupeScore(c){
+  let n=0; Object.keys(c).forEach(function(k){const v=c[k]; if(v===''||v==null||v===false)return; if(Array.isArray(v)&&!v.length)return; if(typeof v==='object'&&!Array.isArray(v)&&!Object.keys(v).length)return; n++;});
+  return n*3+clientActivity(c.id)+(nameKey(c.name).split(' ').length>=2?40:0);
 }
+function dupeGroups(){
+  /* contacts joined by the same 10-digit phone or the same full name; the keeper is the file
+     with the most information and a first and last name (Carlos, 2026-12-29) */
+  const par={}, find=function(x){while(par[x]!==x){par[x]=par[par[x]];x=par[x]}return x}, join=function(a,b){a=find(a);b=find(b);if(a!==b)par[b]=a};
+  const byP={}, byN={}, list=(S.clients||[]).filter(function(c){return c&&!c.archived});
+  list.forEach(function(c){par[c.id]=c.id;
+    const k=digits10(c.phone); if(k.length===10)(byP[k]=byP[k]||[]).push(c.id);
+    const n=nameKey(c.name); if(n.split(' ').length>=2)(byN[n]=byN[n]||[]).push(c.id);});
+  [byP,byN].forEach(function(m){Object.keys(m).forEach(function(k){for(var i=1;i<m[k].length;i++)join(m[k][0],m[k][i])})});
+  const g={}; list.forEach(function(c){const r=find(c.id);(g[r]=g[r]||[]).push(c)});
+  return Object.keys(g).map(function(k){return g[k]}).filter(function(x){return x.length>1})
+    .map(function(x){return x.slice().sort(function(a,b){return dupeScore(b)-dupeScore(a)||String(a.createdAt||'').localeCompare(String(b.createdAt||''))})});
+}
+function dupeSame(g){const f=function(c){return nameKey(c.name).split(' ')[0]}; return g.every(function(c){return f(c)===f(g[0])})}
 function clientActivity(id){
   var n=0;
   ['deals','tasks','acts','touches','appts'].forEach(function(col){ (S[col]||[]).forEach(function(r){ if(r&&r.clientId===id)n++; }); });
@@ -3518,9 +3527,13 @@ function mergeClients(keepId,dropId){
     (S[col]||[]).forEach(function(r){ if(r&&r.clientId===dropId)r.clientId=keepId; });
   });
   /* fill blanks on the keeper from the duplicate */
-  ['phone','email','address','spouseName','spousePhone','spouseEmail','source'].forEach(function(f){
-    if(!keep[f]&&drop[f])keep[f]=drop[f];
+  (S.properties||[]).forEach(function(p){ if(p&&p.ownerId===dropId)p.ownerId=keepId; });
+  /* every blank on the keeper is filled from the duplicate, not only the contact fields */
+  Object.keys(drop).forEach(function(f){ if(f==='id'||f==='docs'||f==='interests'||f==='ctypes'||f==='coAssignees')return;
+    const kv=keep[f], empty=kv===undefined||kv===null||kv===''||(Array.isArray(kv)&&!kv.length);
+    if(empty&&drop[f]!==undefined&&drop[f]!==null&&drop[f]!=='')keep[f]=drop[f];
   });
+  if(drop.smsOptOut)keep.smsOptOut=true;
   const uniq=function(a){return a.filter(function(v,i){return v&&a.indexOf(v)===i;});};
   if(drop.docs&&drop.docs.length)keep.docs=(keep.docs||[]).concat(drop.docs);
   if(drop.interests&&drop.interests.length)keep.interests=(keep.interests||[]).concat(drop.interests);
@@ -3535,9 +3548,9 @@ function mergeClients(keepId,dropId){
 }
 function vDupes(){
   const groups=dupeGroups();
-  let h='<div class="sect-head"><h2>Duplicate contacts</h2><span class="cnt">'+groups.length+' phone number'+(groups.length===1?'':'s')+' with more than one contact</span></div>';
-  h+='<div class="card" style="margin-bottom:12px"><div class="mut" style="font-size:12.5px">Contacts that share the same phone number. Merging folds the duplicates into the oldest record (the <b>keeper</b>) — all deals, notes, tasks, calls and appointments move onto it, and the duplicates are removed.</div></div>';
-  if(!groups.length)return h+'<div class="card"><div style="padding:6px 2px"><span class="sdot g"></span> No duplicate phone numbers found.</div></div>';
+  let h='<div class="sect-head"><h2>Duplicate contacts</h2><span class="cnt">'+groups.length+' set'+(groups.length===1?'':'s')+' of contacts that look like the same person</span></div>';
+  h+='<div class="card" style="margin-bottom:12px"><div class="mut" style="font-size:12.5px">Contacts that share a phone number or the same first and last name. Merging folds the duplicates into the file with the most information and a full name (the <b>keeper</b>) \u2014 all deals, notes, tasks, calls, appointments and properties move onto it, blanks on the keeper are filled in, and the duplicates are removed. Sets marked <b>different names</b> share a number but may be two people (a couple, a household): check before merging.</div></div>';
+  if(!groups.length)return h+'<div class="card"><div style="padding:6px 2px"><span class="sdot g"></span> No duplicates found.</div></div>';
   h+=groups.map(function(g){
     const keep=g[0];
     const rows=g.map(function(c,i){
@@ -3552,7 +3565,7 @@ function vDupes(){
       '</tr>';
     }).join('');
     return '<div class="card" style="margin-bottom:12px">'+
-      '<div style="font-weight:600;margin-bottom:8px">'+esc(fmtPhone(keep.phone))+' <span class="mut" style="font-weight:400">· '+g.length+' contacts</span></div>'+
+      '<div style="font-weight:600;margin-bottom:8px">'+esc(keep.phone?fmtPhone(keep.phone):keep.name)+' <span class="mut" style="font-weight:400">· '+g.length+' contacts</span>'+(dupeSame(g)?'':' <span class="tag" style="border-color:var(--amber);color:var(--amber)">different names</span>')+'</div>'+
       '<table class="tbl" style="width:100%;font-size:13px"><thead><tr><th>Contact</th><th>Source</th><th style="text-align:center">Deals</th><th style="text-align:center">Activity</th><th>Added</th></tr></thead><tbody>'+rows+'</tbody></table>'+
       '<div style="margin-top:10px"><button class="btn small" onclick="mMergeGroup([\''+g.map(function(c){return c.id;}).join('\',\'')+'\'])">Merge into '+esc(keep.name||'keeper')+'</button></div>'+
     '</div>';
@@ -5910,8 +5923,8 @@ function mAddClient(edit){
   const c=edit?C(edit):{name:'',phone:'',email:'',address:'',spouseName:'',spousePhone:'',spouseEmail:'',source:SOURCES[0]};
   const curAssigned=edit?((c.assignedTo)||((S.deals.find(d=>d.clientId===edit&&d.agentId&&!isFinal(d))||{}).agentId)||c.genBy):null;
   modal('<h2>'+(edit?'Edit client':'New client')+'</h2>'+
-  '<label>Full name</label><input id="mc-name" value="'+esc(c.name)+'">'+
-  '<div class="frow"><div><label>Phone</label><input id="mc-phone"'+(edit?'':' oninput="mcDupeCheck()"')+' value="'+esc(c.phone)+'"></div><div><label>Email</label><input id="mc-email" value="'+esc(c.email)+'"></div></div>'+
+  '<label>Full name</label><input id="mc-name"'+(edit?'':' oninput="mcDupeCheck()"')+' value="'+esc(c.name)+'">'+
+  '<div class="frow"><div><label>Phone</label><input id="mc-phone"'+(edit?'':' oninput="mcDupeCheck()"')+' value="'+esc(c.phone)+'"></div><div><label>Email</label><input id="mc-email"'+(edit?'':' oninput="mcDupeCheck()"')+' value="'+esc(c.email)+'"></div></div>'+
   (edit?'':'<div id="mc-dupe"></div>')+
   '<label>Address / area</label><input id="mc-addr" value="'+esc(c.address)+'">'+
   '<div class="frow"><div><label>Spouse name</label><input id="mc-sname" value="'+esc(c.spouseName)+'"></div><div><label>Spouse phone</label><input id="mc-sphone" value="'+esc(c.spousePhone)+'"></div></div>'+
@@ -5928,24 +5941,42 @@ function mAddClient(edit){
 function mEditClient(id){mAddClient(id)}
 /* Duplicate guard for Quick-add: a contact already holding this number (their own or a
    spouse line) is surfaced so a second record isn't created by accident. */
+/* Duplicate client check used wherever a contact is created (Carlos, 2026-12-29): the same phone
+   number (their own or a spouse line), the same email, or the same full first-and-last name.
+   Returns the contact already on file and why it matched, so the person can open that profile
+   and update it instead of making a second one. */
+function nameKey(n){return String(n||'').toLowerCase().replace(/\([^)]*\)/g,' ').replace(/[^a-z\u00e0-\u00ff' -]+/g,' ').replace(/\s+/g,' ').trim()}
+function findDupe(phone,name,email,skipId){
+  const pd=digits10(phone||''), em=String(email||'').toLowerCase().trim(), nk=nameKey(name), full=nk.split(' ').length>=2;
+  let hit=null, why='';
+  for(const c of S.clients){ if(!c||c.id===skipId)continue;
+    if(pd.length===10&&(digits10(c.phone)===pd||digits10(c.spousePhone)===pd)){hit=c;why='phone number';break}
+    if(em&&!/^(x|noemail|none|na|test)@/.test(em)&&String(c.email||'').toLowerCase().trim()===em){hit=hit||c;why=why||'email'}
+    if(full&&nameKey(c.name)===nk&&!hit){hit=c;why='full name'}
+  }
+  return hit?{c:hit,why:why}:null;
+}
+function dupeInfo(c){const ag=c.assignedTo?U(c.assignedTo):null, nd=S.deals.filter(d=>d.clientId===c.id).length;
+  return [c.phone?fmtPhone(c.phone):'no phone',c.email||'',ag&&ag.name&&ag.name!=='\u2014'?'with '+ag.name.split(' ')[0]:'not assigned',nd+' deal'+(nd===1?'':'s'),c.createdAt?'added '+fdate(c.createdAt):''].filter(Boolean).join(' \u00b7 ')}
 function findByPhone(pd){ if(!pd||pd.length<10)return null; return S.clients.find(c=>digits10(c.phone)===pd||digits10(c.spousePhone)===pd)||null; }
-function dupeCardHTML(dupe,withAddAnyway){
+function dupeCardHTML(dupe,withAddAnyway,why){
   return '<div class="card" style="border-color:var(--red);padding:10px 14px;margin-top:8px">'+
-    '<b style="color:var(--red)">Possible duplicate</b> — this number already belongs to <b>'+esc(dupe.name)+'</b>.'+
+    '<b style="color:var(--red)">Duplicate client</b> \u2014 this '+(why||'phone number')+' is already on file for <b>'+esc(dupe.name)+'</b>.'+
+    '<div class="mut" style="font-size:12.5px;margin-top:4px">'+esc(dupeInfo(dupe))+'. Open their profile and update it instead of adding a second one.</div>'+
     '<div style="margin-top:8px"><button class="btn small" onclick="closeAll();go(\'client\',\''+dupe.id+'\')">Open '+esc((dupe.name||'').split(' ')[0]||'contact')+'</button>'+
     (withAddAnyway?' <button class="btn ghost small" onclick="saveClient._force=true;saveClient(\'\')">Add anyway</button>':'')+'</div></div>';
 }
 function mcDupeCheck(){
   const el=document.getElementById('mc-phone'),box=document.getElementById('mc-dupe'); if(!el||!box)return;
-  const dupe=findByPhone(digits10(el.value));
-  box.innerHTML=dupe?dupeCardHTML(dupe,false):'';
+  const d=findDupe(el.value,(document.getElementById('mc-name')||{}).value,(document.getElementById('mc-email')||{}).value);
+  box.innerHTML=d?dupeCardHTML(d.c,false,d.why):'';
 }
 function saveClient(edit){
   const g=x=>document.getElementById(x).value.trim();
   if(!g('mc-name')){toast('Name is required');return}
   if(!edit&&!saveClient._force){
-    const dupe=findByPhone(digits10((document.getElementById('mc-phone')||{}).value||''));
-    if(dupe){ const box=document.getElementById('mc-dupe'); if(box)box.innerHTML=dupeCardHTML(dupe,true); toast('Possible duplicate — '+dupe.name); return; }
+    const dd=findDupe((document.getElementById('mc-phone')||{}).value,g('mc-name'),(document.getElementById('mc-email')||{}).value);
+    if(dd){ const box=document.getElementById('mc-dupe'); if(box)box.innerHTML=dupeCardHTML(dd.c,true,dd.why); toast('Duplicate client \u2014 '+dd.c.name); return; }
   }
   saveClient._force=false;
   if(edit){const c=C(edit);Object.assign(c,{name:g('mc-name'),phone:g('mc-phone'),email:g('mc-email'),address:g('mc-addr'),spouseName:g('mc-sname'),spousePhone:g('mc-sphone'),spouseEmail:g('mc-semail'),lang:g('mc-lang')||'en',dob:g('mc-dob')});const _ag=document.getElementById('mc-agent');if(_ag&&_ag.value){if(_ag.value!==c.assignedTo){c.assignedAt=new Date().toISOString();c.assignedBy=(me.id==='admin'?realUid():me.id);}c.assignedTo=_ag.value;}{const _was=c.coAssignees||[];c.coAssignees=[].slice.call(document.querySelectorAll('input[name=mc-co]:checked')).map(x=>x.value).filter(x=>x&&x!==c.assignedTo);const _n=new Date().toISOString();c.coAt=c.coAt||{};c.coAssignees.forEach(x=>{if(_was.indexOf(x)<0)c.coAt[x]=_n});Object.keys(c.coAt).forEach(x=>{if(c.coAssignees.indexOf(x)<0)delete c.coAt[x]});}c.ctypes=ctSel();delete c.ctype;
