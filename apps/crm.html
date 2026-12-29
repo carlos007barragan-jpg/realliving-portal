@@ -1207,8 +1207,7 @@ function fmtPhone(p){const d=digits10(p);return d.length===10?'('+d.slice(0,3)+'
    owners and managers see the whole board. A missed call is a hot lead: someone reached out. */
 function callbackItems(){
   const all=missedCalls();
-  const canSeeTeam=me.role==='owner'||me.role==='manager'||(me&&me.allLeads);
-  if(canSeeTeam)return all;
+  if(bellAll())return all;
   const meId=me.id==='admin'?realUid():me.id;
   /* A missed call from an UNKNOWN number (no matched contact) is a fresh inbound lead:
      the front-desk IVR hunts the whole team for it, so every agent should see it in
@@ -1680,6 +1679,10 @@ function renderNav(){
 /* ================= SHELL ================= *//* ================= SHELL ================= *//* ================= SHELL ================= */
 let page='dash', propTab='avail', propCat='', profFull=false, histFull=false, dormView=false, pageArg=null, pipeSel=null, bizSel=null, boardFilter='', dashFilter='ALL', dashTab='today', scAg='ALL', scDays=7, velPipe='h2m_dispo', repTab='perf', trendRange='M', profTab='all', taskFull=false, calMode='month', calOff=0, calWOff=0, calBiz='ALL', setTab='general', fuDone=false, commKind='ALL';
 function refresh(){go(page,pageArg)}
+/* Who sees the whole team's notifications (Carlos, 2026-12-29): the two owners and Paul. Everyone
+   else -- agents, assistants, marketing, other managers -- sees only what belongs to the leads
+   they work. A seat can also be given the whole feed with bellAll:true. */
+function bellAll(){const id=me.id==='admin'?realUid():me.id;return me.role==='owner'||id==='u3'||!!(me&&me.bellAll);}
 function bellSeenKey(){return 'rl_bell_'+(me.id==='admin'?realUid():me.id);}
 function bellLastSeen(){try{return localStorage.getItem(bellSeenKey())||'1970-01-01T00:00:00.000Z';}catch(e){return '1970-01-01T00:00:00.000Z';}}
 function bellFeed(){
@@ -1696,9 +1699,8 @@ function bellFeed(){
     const assignedNew=c.assignedAt&&new Date(c.assignedAt).getTime()>=cutoff&&(!c.createdAt||c.assignedAt>c.createdAt);
     return {id:c.id,name:c.name,source:c.source,assignee:assignee,ts:(assignedNew?c.assignedAt:c.createdAt),pipe:dl?dl.pipe:null,assignedNew:assignedNew};
   });
-  if(me.role==='agent'||me.role==='va'){items=items.filter(x=>x.assignee===meId);}
-  else if(me.role==='marketing'){items=items.filter(x=>{const c=C(x.id);return x.assignee===meId||(c&&c.genBy===meId);});}
-  else if(me.role==='manager'){const mp=myPipes();items=items.filter(x=>!x.pipe||mp.includes(x.pipe));}
+  const ALL=bellAll(), mine=c=>!!c&&worksLead(c,meId);
+  if(!ALL)items=items.filter(x=>{const c=C(x.id);return x.assignee===meId||(me.role==='marketing'&&c&&c.genBy===meId)||(x.assignedNew&&c&&onLead(c,meId));});
   /* A text reply that nobody has answered yet rings the bell too: for the person the lead
      belongs to, and for owners and managers. Once we text or call back it drops off. */
   (function(){
@@ -1707,7 +1709,7 @@ function bellFeed(){
       if(t.kind!=='text_in'||new Date(t.ts).getTime()<cutoff)return;
       const c=C(id);if(!c||c.archived||c.smsOptOut)return;
       const dl=S.deals.find(d=>d.clientId===id), owner=c.assignedTo||(dl?dl.agentId:'')||t.agentId||'';
-      if((me.role==='agent'||me.role==='va'||me.role==='marketing')&&owner!==meId&&!worksLead(c,meId))return;
+      if(!ALL&&owner!==meId&&!worksLead(c,meId))return;
       items=items.filter(x=>!(x.id===id&&(x.ts||'')<t.ts));
       items.push({id:id,name:c.name,source:String(t.body||'').slice(0,70),assignee:owner,ts:t.ts,pipe:null,reply:true});
     });
@@ -1716,7 +1718,7 @@ function bellFeed(){
      still belongs in the bell, for the person it was assigned to and for owners. */
   S.tasks.forEach(t=>{
     if(t.plan!=='web-lead'||t.done||!t.clientId||!t.createdAt||new Date(t.createdAt).getTime()<cutoff)return;
-    if(me.role!=='owner'&&t.agentId!==meId)return;
+    if(!ALL&&t.agentId!==meId)return;
     const c=C(t.clientId);if(!c||c.archived)return;
     const src=(String(t.title||'').match(/\(([^)]*)\)\s*$/)||[])[1]||c.source||'Website';
     const ex=items.find(x=>x.id===c.id);
@@ -1753,9 +1755,9 @@ function bellFeed(){
      (Carlos, 2026-12-28): a deal or a lead handed to anyone, someone added to a lead, an
      appointment set (by a person or by the text agent), a lead turning Hot, a lead closed out
      as not interested. Each line says who it went to and who did it. */
-  if(me.role==='owner'){
+  {
     const nm=id=>id==='agent'?'the text agent':(U(id).name||'').split(' ')[0]||'someone', recent=ts=>ts&&new Date(ts).getTime()>=cutoff;
-    const T=(id,ts,title,sub)=>{if(id&&C(id)&&!C(id).archived)items.push({team:true,id:id,name:C(id).name,title:title,source:sub,ts:ts,assignee:''})};
+    const T=(id,ts,title,sub)=>{if(id&&C(id)&&!C(id).archived&&(ALL||mine(C(id))))items.push({team:true,id:id,name:C(id).name,title:title,source:sub,ts:ts,assignee:''})};
     S.deals.forEach(d=>{ if(isArchived(d)||!d.clientId)return;
       if(d.agentId&&d.agentId!==meId&&recent(d.assignedAt)&&d.assignedBy!==meId)T(d.clientId,d.assignedAt,'\ud83d\udce5 Deal assigned to '+nm(d.agentId),PIPES[d.pipe].name+(d.assignedBy&&d.assignedBy!==d.agentId?' \u00b7 by '+nm(d.assignedBy):''));
       Object.keys(d.coAt||{}).forEach(u=>{if(u!==meId&&recent(d.coAt[u]))T(d.clientId,d.coAt[u],'\ud83e\udd1d '+nm(u)+' added to a lead',PIPES[d.pipe].name+' \u00b7 working it with '+nm(d.agentId))});
@@ -1768,15 +1770,31 @@ function bellFeed(){
     S.appts.forEach(a=>{const at=a.createdAt||a.madeAt; if(!recent(at)||!a.clientId||a.by===meId)return;
       if(a.series&&String(a.dt||'').slice(0,10)!==a.series)return;
       T(a.clientId,at,'\ud83d\udcc5 '+(a.type||'Appointment')+' set with '+nm(a.agentId),apptWhen(a)+(a.by?' \u00b7 set by '+nm(a.by):''))});
+    /* A task someone else made for you (or the system made for you), still open. */
+    S.tasks.forEach(t=>{ if(t.done||t.agentId!==meId||!recent(t.createdAt)||t.by===meId||t.plan==='web-lead')return;
+      const c=t.clientId?C(t.clientId):null; if(c&&c.archived)return;
+      items.push({team:true,task:true,id:c?c.id:'',name:c?c.name:'no contact',title:'\u2705 New task for you',source:String(t.title||'').slice(0,80)+(t.due?' \u00b7 due '+fdate(t.due):'')+(t.by&&t.by!=='admin'?' \u00b7 from '+nm(t.by):''),ts:t.createdAt,assignee:meId})});
+    /* Someone else touched a lead you work: a note or change, a call, a text they sent. One
+       line per lead, the latest. The text agent's own texts are left out (its bookings, hot
+       leads and close-outs already ring). Owners and Paul do not get this one -- it would
+       be every keystroke on the team. */
+    if(!ALL){
+      const who=id=>id==='agent'?'the text agent':(id==='admin'?'the office':nm(id)), upd={};
+      const put=(cid,ts,by,what)=>{ if(!cid||!by||by===meId||by==='agent'||!recent(ts))return; if(!upd[cid]||ts>upd[cid].ts)upd[cid]={ts:ts,by:by,what:what} };
+      S.acts.forEach(a=>put(a.clientId,a.ts,a.by,String(a.text||'').replace(/\s+/g,' ').slice(0,80)));
+      S.touches.forEach(t=>{ if(!t.bot&&/^(text|call)_out$/.test(t.kind||''))put(t.clientId,t.ts,t.agentId,t.kind==='call_out'?'called them':'texted: '+String(t.body||'').replace(/\s+/g,' ').slice(0,60)) });
+      Object.keys(upd).forEach(cid=>{const c=C(cid); if(!c||c.archived||!mine(c))return; const u=upd[cid];
+        items.push({team:true,id:cid,name:c.name,title:'\u270f\ufe0f '+who(u.by)+' updated your lead',source:u.what,ts:u.ts,assignee:meId})});
+    }
   }
-  items=items.sort((a,b)=>(b.ts||'').localeCompare(a.ts||'')).slice(0,me.role==='owner'?60:40);
+  items=items.sort((a,b)=>(b.ts||'').localeCompare(a.ts||'')).slice(0,ALL?60:40);
   /* Missed calls ride at the top of the bell \u2014 a caller is a hotter signal than a form fill. */
   let calls=[];
   try{calls=callbackItems().map(t=>{const c=t.clientId?C(t.clientId):null;return {hot:true,tid:t.id,id:t.clientId||'',name:c?c.name:'Unknown number',from:t.from||(c&&c.phone)||'',vm:t.outcome==='voicemail',assignee:t.agentId,ts:t.ts};});}catch(_){}
   return calls.concat(items);
 }
 function bellPanelHtml(feed,seen){
-  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">'+(me.role==='owner'?'everything across the team':'missed calls, new leads, text replies')+' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span>'+(('Notification' in window)&&Notification.permission==='default'?' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellDesktopAsk()">turn on pop-up alerts</span>':'')+'</span></div>';
+  let h='<div class="bhead"><h4>Notifications</h4><span class="mut" style="font-size:11px">'+(bellAll()?'everything across the team':'your leads: calls, replies, assignments, tasks, updates')+' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellSoundToggle()">sound '+(bellSoundOn()?'on':'off')+'</span>'+(('Notification' in window)&&Notification.permission==='default'?' \u00b7 <span style="cursor:pointer;text-decoration:underline" onclick="event.stopPropagation();bellDesktopAsk()">turn on pop-up alerts</span>':'')+'</span></div>';
   if(!feed.length){h+='<div class="bempty">Nothing new \u2014 no missed calls or new leads.</div>';return h;}
   h+=feed.map(x=>{
     const un=(x.ts||'')>seen;const ag=U(x.assignee);
@@ -1784,7 +1802,7 @@ function bellPanelHtml(feed,seen){
       const open=x.id?"bellOpen('"+x.id+"')":"(function(){var p=document.getElementById('bellpanel');if(p)p.style.display='none';go('comms');})()";
       return '<div class="bitem'+(un?' unread':'')+'" onclick="'+open+'"><b>\u260e Missed call \u2014 '+esc(x.name)+'</b><small>'+fmtPhone(x.from)+(x.vm?' \u00b7 left a voicemail':'')+' \u00b7 '+(ag?esc(ag.name):'unassigned')+' \u00b7 '+callbackRelTime(x.ts)+' \u2014 no callback yet</small></div>';
     }
-    if(x.team)return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>'+esc(x.title)+' \u2014 '+esc(x.name)+'</b><small>'+esc(x.source||'')+' \u00b7 '+callbackRelTime(x.ts)+'</small></div>';
+    if(x.team)return '<div class="bitem'+(un?' unread':'')+'" onclick="'+(x.id?'bellOpen(\''+x.id+'\')':'go(\'followups\')')+'"><b>'+esc(x.title)+' \u2014 '+esc(x.name)+'</b><small>'+esc(x.source||'')+' \u00b7 '+callbackRelTime(x.ts)+'</small></div>';
     if(x.reply)return '<div class="bitem'+(un?' unread':'')+'" onclick="bellOpen(\''+x.id+'\')"><b>\ud83d\udcac Text reply \u2014 '+esc(x.name)+'</b><small>\u201c'+esc(x.source)+'\u201d \u00b7 '+(ag?esc(ag.name):'unassigned')+' \u00b7 '+callbackRelTime(x.ts)+' \u2014 not answered yet</small></div>';
     if(x.dealAssign){const od=x.id?"bellOpen('"+x.id+"')":"(function(){var p=document.getElementById('bellpanel');if(p)p.style.display='none';openDeal('"+x.dealId+"')})()";
       return '<div class="bitem'+(un?' unread':'')+'" onclick="'+od+'"><b>\ud83d\udce5 Added to a lead \u2014 '+esc(x.name)+'</b><small>'+esc(x.source||'')+' \u00b7 '+fdate(x.ts)+'</small></div>';}
