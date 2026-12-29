@@ -1873,7 +1873,9 @@ function renderBell(){
   try{bellAnnounce(feed)}catch(e){}
   const unread=feed.filter(x=>(x.ts||'')>seen).length, mineUnread=feed.filter(x=>x.forMe&&(x.ts||'')>seen).length;
   const badge=document.getElementById('bellbadge');
-  if(badge){if(unread>0){badge.style.display='flex';badge.textContent=unread>99?'99+':String(unread);}else{badge.style.display='none';}}
+  /* People who see the whole team get a count of what is theirs to work, not of everything. */
+  const shown=bellAll()?mineUnread:unread;
+  if(badge){if(shown>0){badge.style.display='flex';badge.textContent=shown>99?'99+':String(shown);}else{badge.style.display='none';}}
   const p=document.getElementById('bellpanel');
   if(p&&p.style.display==='block')p.innerHTML=bellPanelHtml(feed,seen);
 }
