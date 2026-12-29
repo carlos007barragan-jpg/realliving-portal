@@ -1665,7 +1665,9 @@ function pagesFor(){
   out.push({k:'comms',label:'Communications',icon:I.comm});
   if(me.role!=='marketing')out.push({k:'superchat',label:'Super Chat',icon:I.comm});
   if(me.role!=='agent')out.push({k:'reports',rep:'perf',label:'Reports',icon:I.rep});
-  if(me.role!=='marketing')out.push({k:'commissions',label:'Commissions',icon:I.comm2});
+  /* Commissions is owners-only for now (Carlos, 2026-12-29): the splits are not accurate yet,
+     so everyone else has the page hidden until they are fixed. */
+  if(me.role==='owner')out.push({k:'commissions',label:'Commissions',icon:I.comm2});
   if(me.role!=='marketing')out.push({k:'followups',label:'Follow-Ups',icon:I.fu});
   if(me.role==='owner'||me.role==='manager')out.push({k:'autos',label:'Automations',icon:I.fu});
   if(me.role==='owner'||me.role==='manager')out.push({k:'dupes',label:'Duplicates',icon:I.contacts});
@@ -1789,7 +1791,7 @@ function bellFeed(){
     if(!ALL){
       const who=id=>id==='agent'?'the text agent':(id==='admin'?'the office':nm(id)), upd={};
       const put=(cid,ts,by,what)=>{ if(!cid||!by||by===meId||by==='agent'||!recent(ts))return; if(!upd[cid]||ts>upd[cid].ts)upd[cid]={ts:ts,by:by,what:what} };
-      S.acts.forEach(a=>put(a.clientId,a.ts,a.by,String(a.text||'').replace(/\s+/g,' ').slice(0,80)));
+      S.acts.forEach(a=>put(a.clientId,a.ts,a.by,actTxt(a).replace(/\s+/g,' ').slice(0,80)));
       S.touches.forEach(t=>{ if(!t.bot&&/^(text|call)_out$/.test(t.kind||''))put(t.clientId,t.ts,t.agentId,t.kind==='call_out'?'called them':'texted: '+String(t.body||'').replace(/\s+/g,' ').slice(0,60)) });
       Object.keys(upd).forEach(cid=>{const c=C(cid); if(!c||c.archived||!mine(c))return; const u=upd[cid];
         items.push({team:true,id:cid,name:c.name,title:'\u270f\ufe0f '+who(u.by)+' updated your lead',source:u.what,ts:u.ts,assignee:meId})});
@@ -1957,7 +1959,7 @@ function go(k,arg){
   if(k==='calendar')M.innerHTML=vCalendar();
   if(k==='comms')M.innerHTML=vComms();
   if(k==='superchat')M.innerHTML=vSuperChat();
-  if(k==='commissions')M.innerHTML=vCommissions();
+  if(k==='commissions')M.innerHTML=me.role==='owner'?vCommissions():'<div class="card"><div class="empty">Commissions are being updated and are not available right now.</div></div>';
   if(k==='followups')M.innerHTML=vFollowups();
   if(k==='settings')M.innerHTML=vSettings();
   if(k==='dupes')M.innerHTML=vDupes();
@@ -2296,7 +2298,7 @@ function vDash(){
     }).slice(0,6);
     h+='<div class="sect"><div class="sect-head"><h2>Recent activity</h2></div><ul class="tl">'+
       (acts.length?acts.map(a=>{const c=a.clientId?C(a.clientId):null;
-        return '<li>'+(c?'<b style="font-weight:400;color:var(--gold2);cursor:pointer" onclick="go(\'client\',\''+c.id+'\')">'+esc(c.name)+'</b> — ':'')+esc(a.text)+'<small>'+esc(U(a.by).name)+' · '+fdate(a.ts)+'</small></li>'}).join(''):'<div class="empty">No activity yet.</div>')+'</ul></div>';
+        return '<li>'+(c?'<b style="font-weight:400;color:var(--gold2);cursor:pointer" onclick="go(\'client\',\''+c.id+'\')">'+esc(c.name)+'</b> — ':'')+esc(actTxt(a))+'<small>'+esc(U(a.by).name)+' · '+fdate(a.ts)+'</small></li>'}).join(''):'<div class="empty">No activity yet.</div>')+'</ul></div>';
   }
   return h;
 }
@@ -2779,7 +2781,7 @@ function vBiz(b){
     const d=a.dealId?D(a.dealId):null;return d&&pipes.includes(d.pipe)&&(me.role!=='agent'||onDeal(d,me.id));}).slice(0,6);
   h+='<div class="sect"><div class="sect-head"><h2>Activity in '+BIZ[b]+'</h2></div><ul class="tl">'+
     (acts.length?acts.map(a=>{const c=a.clientId?C(a.clientId):null;
-      return '<li>'+(c?'<b style="font-weight:400;color:var(--gold2);cursor:pointer" onclick="go(\'client\',\''+c.id+'\')">'+esc(c.name)+'</b> — ':'')+esc(a.text)+'<small>'+esc(U(a.by).name)+' · '+fdate(a.ts)+'</small></li>'}).join(''):'<div class="empty">Nothing logged in this business yet.</div>')+'</ul></div>';
+      return '<li>'+(c?'<b style="font-weight:400;color:var(--gold2);cursor:pointer" onclick="go(\'client\',\''+c.id+'\')">'+esc(c.name)+'</b> — ':'')+esc(actTxt(a))+'<small>'+esc(U(a.by).name)+' · '+fdate(a.ts)+'</small></li>'}).join(''):'<div class="empty">Nothing logged in this business yet.</div>')+'</ul></div>';
   return h;
 }
 function renderBoard(pipe,wrapStyle){
@@ -3788,7 +3790,7 @@ function vClient(id){
       if(k==='note'&&editingNote===a.id){
         return '<li><span class="tico"><svg viewBox="0 0 24 24"><path d="'+TICO[k]+'"/></svg></span><div style="flex:1;min-width:0"><textarea id="note-edit" rows="3" style="width:100%;resize:vertical;min-height:66px;line-height:1.6">'+esc(a.text)+'</textarea><div style="display:flex;gap:8px;margin-top:6px"><button class="btn small" onclick="saveNoteEdit(\''+a.id+'\',\''+c.id+'\')">Save</button><button class="btn ghost small" onclick="cancelNoteEdit(\''+c.id+'\')">Cancel</button></div></div></li>';
       }
-      const noteBody=(k==='note')?'<span style="white-space:pre-wrap">'+esc(a.text)+'</span>':esc(a.text);
+      const noteBody=(k==='note')?'<span style="white-space:pre-wrap">'+esc(actTxt(a))+'</span>':esc(actTxt(a));
       const editLink=editable?' <span class="mut" style="cursor:pointer;text-decoration:underline" onclick="editNote(\''+a.id+'\',\''+c.id+'\')">edit</span>':'';
       return '<li><span class="tico"><svg viewBox="0 0 24 24"><path d="'+TICO[k]+'"/></svg></span>'+noteBody+extra+'<small>'+esc(U(a.by).name)+' · '+fdate(a.ts)+(a.edited?' · edited':'')+editLink+'</small>'+media+'</li>'}).join(''):'<div class="empty">Nothing logged in this CRM yet — start with a call or a note.</div>')+'</ul>'+'</div>';
   /* ---- what this client has actually bought from us ---- */
@@ -5082,6 +5084,9 @@ function tierFeeFor(d,aid){
   const t=tiers.find(t=>nth<=t.upTo)||tiers[tiers.length-1];
   return Math.max(0,(t&&t.fee)||0);
 }
+/* What an activity line says to the person reading it. Pay and revenue figures written into
+   the log when the numbers were set are for the owners only (Carlos, 2026-12-29). */
+function actTxt(a){const t=String((a&&a.text)||'');return me.role==='owner'?t:t.replace(/^(Numbers set by [^\u2014]*?)\s*\u2014\s*revenue[\s\S]*$/,'$1.')}
 function payoutOf(d,aid){
   const rev=d.revenue||0;
   if(d.payouts&&d.payouts.length){const po=d.payouts.find(x=>x.agentId===aid);if(po)return Math.max(0,po.amount||0);}
@@ -5175,7 +5180,7 @@ const ROLE_PREVIEW=[
   {key:'',      seat:'',   label:'Admin',    sub:'Full access — the editing account'},
   {key:'owner', seat:'u1', label:'Owner view',    sub:'Everything, all four businesses, all money'},
   {key:'manager',seat:'u3',label:'Manager view',  sub:'Their business only · team oversight · Team settings'},
-  {key:'agent', seat:'u4', label:'Agent view',    sub:'Own deals and tasks only · own commissions'},
+  {key:'agent', seat:'u4', label:'Agent view',    sub:'Own deals and tasks only'},
   {key:'marketing',seat:'u6',label:'Marketing view',sub:'Leads and sources · no money anywhere'}
 ];
 function viewRole(key){
@@ -5685,7 +5690,7 @@ function openDeal(id){
   const dacts=S.acts.filter(a=>a.dealId===d.id).sort((a,b)=>String(b.ts||'').localeCompare(String(a.ts||''))).slice(0,6);
   h+='<label>Deal timeline</label>'+
     (edit?'<div style="display:flex;gap:8px;margin-bottom:10px"><input id="dn-in" placeholder="Add a note to this deal…"><button class="btn small" onclick="addDealNote(\''+d.id+'\')">Add</button></div>':'')+
-    '<ul class="tl" style="margin-top:2px">'+(dacts.length?dacts.map(a=>'<li>'+esc(a.text)+'<small>'+esc(U(a.by).name)+' · '+fdate(a.ts)+'</small></li>').join(''):'<div class="empty" style="padding:8px 0">Nothing logged on this deal yet.</div>')+'</ul>';
+    '<ul class="tl" style="margin-top:2px">'+(dacts.length?dacts.map(a=>'<li>'+esc(actTxt(a))+'<small>'+esc(U(a.by).name)+' · '+fdate(a.ts)+'</small></li>').join(''):'<div class="empty" style="padding:8px 0">Nothing logged on this deal yet.</div>')+'</ul>';
   if(lk.length){
     h+='<label>Linked transactions (same property)</label>'+lk.map(x=>'<div class="deal-row" onclick="openDeal(\''+x.id+'\')"><div class="a">'+esc(PIPES[x.pipe].name)+'<small>'+PIPES[x.pipe].stages[x.stage]+(hideMoney()||isCost(x.pipe)?'':' · '+money(x.revenue))+'</small></div></div>').join('');
   }
