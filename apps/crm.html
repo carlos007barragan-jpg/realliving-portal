@@ -7569,7 +7569,21 @@ function scAfter(){const t=document.getElementById('sc-thread');if(t)t.scrollTop
    suggested replies; the person taps the ones to send and the text box fills with each address,
    bed and bath count and link. Nothing sends until they tap Send. Kept per lead and asked again
    only when the lead has a new note, call or text. */
-let SC_HM={}, SC_HMSEL={}, SC_HMTXT={};
+let SC_HM={}, SC_HMSEL={}, SC_HMTXT={}, SC_HMALL=null, SC_HMOPEN={};
+/* "Pick homes myself": every home on the website, from the same feed the site uses, so the
+   person can add any of them to the text, not only the ones the match picked. */
+async function scHmLoadAll(cid){
+  if(SC_HMALL&&SC_HMALL.at&&Date.now()-SC_HMALL.at<5*60000)return;
+  SC_HMALL={pending:true};
+  try{const fd=await (await fetch(SUPABASE_URL+'/functions/v1/public-listings?mode=of&limit=80')).json();
+    SC_HMALL={at:Date.now(),list:((fd&&fd.listings)||[]).filter(x=>x&&x.id&&x.address).map(x=>({id:x.id,address:x.address,area:x.area||'',beds:x.beds,baths:x.baths,sqft:Number(x.sqft)||0,down:Number(x.ofDown)||0,monthly:Number(x.ofMonthly)||0,
+      url:'https://ownerfinancehomeskc.com/property.html?id='+x.id,urlEs:'https://ownerfinancehomeskc.com/es/property.html?id='+x.id})).sort((a,b)=>a.down-b.down||a.monthly-b.monthly)};
+  }catch(e){SC_HMALL={failed:true}}
+  if(page==='client'&&pageArg===cid){const el=document.getElementById('sc-in');if(el)scDraft[cid]=el.value;refresh()}
+}
+function scHmToggleAll(cid){SC_HMOPEN[cid]=!SC_HMOPEN[cid];const el=document.getElementById('sc-in');if(el)scDraft[cid]=el.value;if(SC_HMOPEN[cid])scHmLoadAll(cid);refresh()}
+function scHmFilter(inp){const q=String(inp.value||'').toLowerCase().trim();document.querySelectorAll('#sc-hmall .sc-hmi').forEach(b=>{b.style.display=!q||(b.getAttribute('data-q')||'').indexOf(q)>-1?'':'none'})}
+function scHmFind(cid,id){const r=SC_HM['last|'+cid];return (r&&r.picks&&r.picks.find(p=>p.id===id))||(SC_HMALL&&SC_HMALL.list&&SC_HMALL.list.find(p=>p.id===id))||null}
 function scHmKey(c,msgs){const l=msgs[msgs.length-1];let a=0,at='';S.acts.forEach(x=>{if(x.clientId===c.id){a++;if(String(x.ts)>at)at=String(x.ts)}});return c.id+'|'+msgs.length+'|'+(l?l.id:'')+'|'+a+'|'+at}
 async function scHmAsk(c,msgs,force){
   const k=scHmKey(c,msgs); if(SC_HM[k]&&!force)return; const prev=SC_HM[k]; SC_HM[k]={pending:true,picks:prev&&prev.picks,wants:prev&&prev.wants};
@@ -7589,16 +7603,18 @@ function scHmText(c,list,es){
 }
 function scHmPick(cid,id){
   const c=C(cid), el=document.getElementById('sc-in'); if(!c||!el)return;
-  const r=SC_HM['last|'+cid]; if(!r||!r.picks)return;
+  if(!scHmFind(cid,id))return;
   const sel=SC_HMSEL[cid]=SC_HMSEL[cid]||[]; const i=sel.indexOf(id); if(i>-1)sel.splice(i,1); else sel.push(id);
-  const list=sel.map(x=>r.picks.find(p=>p.id===x)).filter(Boolean);
+  const list=sel.map(x=>scHmFind(cid,x)).filter(Boolean);
+  const keepQ=(document.getElementById('sc-hmq')||{}).value||'', keepY=(document.getElementById('sc-hmall')||{}).scrollTop||0;
   const es=(SC_SL[cid]||(scWritesSpanish(c,scMsgs(cid))?'es':'en'))==='es';
   const txt=list.length?scHmText(c,list,es):'';
   /* the box is ours to rewrite only while it is empty or still holds what we last put there */
   const cur=el.value, ours=!cur.trim()||cur===SC_HMTXT[cid];
   el.value=ours?txt:(txt?cur.replace(/\s+$/,'')+'\n\n'+txt:cur); if(ours)SC_HMTXT[cid]=txt; else if(txt)SC_HMTXT[cid]=el.value;
   scDraft[cid]=el.value; refresh();
-  setTimeout(()=>{const e2=document.getElementById('sc-in');if(e2){e2.style.height='auto';e2.style.height=Math.min(e2.scrollHeight,220)+'px'}},20);
+  setTimeout(()=>{const e2=document.getElementById('sc-in');if(e2){e2.style.height='auto';e2.style.height=Math.min(e2.scrollHeight,220)+'px'}
+    const q=document.getElementById('sc-hmq'), bx=document.getElementById('sc-hmall'); if(q&&keepQ){q.value=keepQ;scHmFilter(q)} if(bx)bx.scrollTop=keepY},20);
 }
 function vScHomes(c,msgs){
   if(scLocal())return '';
@@ -7606,13 +7622,24 @@ function vScHomes(c,msgs){
   const show=(r&&r.picks)?r:null, sel=SC_HMSEL[c.id]||[], m=n=>'$'+Math.round(Number(n)||0).toLocaleString('en-US');
   let h='<div class="sc-sugl" style="color:#1F8A4C">Homes to send'+(r&&r.pending?' \u00b7 matching homes to the notes, calls and texts\u2026':r&&r.failed?' \u00b7 could not load right now':show?' \u00b7 picked from the notes, calls and texts':'')+
     (show&&!r.pending?'<span class="sc-slang"><button onclick="scHmAsk(C(\''+c.id+'\'),scMsgs(\''+c.id+'\'),true)">Refresh</button></span>':'')+'</div>';
-  if(!show)return r&&r.failed?h+'<div class="sc-foot" style="padding:4px 16px 0">Tap a suggested reply below, or try again in a minute.</div>':h;
-  if(show.wants)h+='<div class="sc-foot" style="padding:4px 16px 0"><b>Looking for:</b> '+esc(show.wants)+'</div>';
-  if(!show.picks.length)return h+'<div class="sc-foot" style="padding:4px 16px 0">No homes on the site fit yet.</div>';
-  h+='<div class="sc-hm">'+show.picks.map(p=>{const on=sel.indexOf(p.id)>-1;
-    return '<button class="sc-hmi'+(on?' on':'')+'" onclick="scHmPick(\''+c.id+'\',\''+p.id+'\')"><span class="bx">'+(on?'\u2713':'')+'</span><span><b>'+esc(String(p.address||'').split(',').slice(0,2).join(','))+'</b>'+(p.fit==='close'?'<span class="cl">close</span>':'')+
-      ' \u00b7 '+esc(String(p.beds))+' bed '+esc(String(p.baths))+' bath'+(p.sqft?' \u00b7 '+Number(p.sqft).toLocaleString('en-US')+' sq ft':'')+' \u00b7 '+m(p.down)+' down \u00b7 '+m(p.monthly)+'/mo<small>'+esc(p.why||'')+'</small></span></button>'}).join('')+'</div>'+
-    '<div class="sc-foot" style="padding:4px 16px 0">'+(sel.length?sel.length+' in the text box below. Check it, then tap Send.':'Tap the homes to send. Each one goes in the text box with its link.')+'</div>';
+  const row=(p,why)=>{const on=sel.indexOf(p.id)>-1;
+    return '<button class="sc-hmi'+(on?' on':'')+'" data-q="'+esc(String(p.address||'').toLowerCase()+' '+String(p.area||'').toLowerCase()+' '+p.beds+' bed')+'" onclick="scHmPick(\''+c.id+'\',\''+p.id+'\')"><span class="bx">'+(on?'\u2713':'')+'</span><span><b>'+esc(String(p.address||'').split(',').slice(0,2).join(','))+'</b>'+(p.fit==='close'?'<span class="cl">close</span>':'')+
+      ' \u00b7 '+esc(String(p.beds))+' bed '+esc(String(p.baths))+' bath'+(p.sqft?' \u00b7 '+Number(p.sqft).toLocaleString('en-US')+' sq ft':'')+' \u00b7 '+m(p.down)+' down \u00b7 '+m(p.monthly)+'/mo'+(why?'<small>'+esc(why)+'</small>':'')+'</span></button>'};
+  const open=!!SC_HMOPEN[c.id], picked=show?show.picks:[];
+  if(show&&show.wants)h+='<div class="sc-foot" style="padding:4px 16px 0"><b>Looking for:</b> '+esc(show.wants)+'</div>';
+  if(show&&!picked.length)h+='<div class="sc-foot" style="padding:4px 16px 0">No homes on the site fit yet.</div>';
+  if(picked.length)h+='<div class="sc-hm">'+picked.map(p=>row(p,p.why)).join('')+'</div>';
+  /* Pick homes myself: the whole inventory on the site, lowest down payment first, with a search. */
+  h+='<div class="sc-hm" style="padding-top:6px"><button class="sc-sug" style="text-align:center;border-style:dashed;border-color:#8FBF9C;background:#fff;color:#1F8A4C;font-weight:600" onclick="scHmToggleAll(\''+c.id+'\')">'+(open?'Hide the full list':'Pick homes myself \u2014 open the full inventory')+'</button></div>';
+  if(open){
+    const A=SC_HMALL||{}, inPick={}; picked.forEach(p=>inPick[p.id]=1);
+    if(A.pending)h+='<div class="sc-foot" style="padding:4px 16px 0">Loading the homes on the site\u2026</div>';
+    else if(A.failed||!A.list)h+='<div class="sc-foot" style="padding:4px 16px 0">Could not load the inventory. Tap the button again.</div>';
+    else{const rest=A.list.filter(p=>!inPick[p.id]);
+      h+='<div style="padding:4px 14px 0"><input id="sc-hmq" type="text" placeholder="Search '+rest.length+' homes by street, city or beds (e.g. raytown, 3 bed)" oninput="scHmFilter(this)" style="width:100%;box-sizing:border-box;border:1px solid var(--line,#d9dee6);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px"></div>'+
+        '<div class="sc-hm" id="sc-hmall" style="max-height:300px;overflow:auto">'+rest.map(p=>row(p,'')).join('')+'</div>'}
+  }
+  h+='<div class="sc-foot" style="padding:4px 16px 0">'+(sel.length?sel.length+' in the text box below. Check it, then tap Send.':'Tap the homes to send. Each one goes in the text box with its link.')+'</div>';
   return h;
 }
 function scUseDraft(cid){
@@ -7658,20 +7685,20 @@ async function scSend(cid,via){
     if(scLocal()){ (scDemo()[cid]=scDemo()[cid]||{agent:scState(c).agent,on:false,msgs:[]}).msgs.push({id:'scd'+Date.now(),clientId:cid,ts:ts,kind:'text_out',body:body,agentId:who,via:'phone'}); }
     else{ S.touches.push({id:uid('t'),clientId:cid,agentId:who,ts:ts,kind:'text_out',body:body.slice(0,500),via:'phone'});
       logAct(null,cid,'Outgoing text (sent from own phone) — "'+body.slice(0,160)+'"');scTookOver(c);save(); }
-    delete scDraft[cid];delete SC_TRO[cid];delete SC_HMSEL[cid];delete SC_HMTXT[cid];
+    delete scDraft[cid];delete SC_TRO[cid];delete SC_HMSEL[cid];delete SC_HMTXT[cid];delete SC_HMOPEN[cid];
     try{window.open('sms:'+num+'?&body='+encodeURIComponent(body),'_self')}catch(e){}
     refresh();toast('Opened your Messages app');return;
   }
   if(scLocal()){
     (scDemo()[cid]=scDemo()[cid]||{agent:scState(c).agent,on:false,msgs:[]}).msgs.push({id:'scd'+Date.now(),clientId:cid,ts:ts,kind:'text_out',body:body,agentId:who,status:'delivered'});
-    delete scDraft[cid];delete SC_TRO[cid];delete SC_HMSEL[cid];delete SC_HMTXT[cid];refresh();toast('Sandbox: message added, nothing was sent');return;
+    delete scDraft[cid];delete SC_TRO[cid];delete SC_HMSEL[cid];delete SC_HMTXT[cid];delete SC_HMOPEN[cid];refresh();toast('Sandbox: message added, nothing was sent');return;
   }
   const btn=document.querySelector('.sc-send');if(btn)btn.disabled=true;
   try{
     const wasOn=scTookOver(c);
     await twilioAction({action:'sms',to:c.phone,body:body,clientId:cid});
     if(wasOn)save();
-    delete scDraft[cid];delete SC_TRO[cid];delete SC_HMSEL[cid];delete SC_HMTXT[cid];refresh();toast('Text sent to '+c.name+(wasOn?'. The agent is now off for this lead.':''));
+    delete scDraft[cid];delete SC_TRO[cid];delete SC_HMSEL[cid];delete SC_HMTXT[cid];delete SC_HMOPEN[cid];refresh();toast('Text sent to '+c.name+(wasOn?'. The agent is now off for this lead.':''));
   }catch(e){ if(btn)btn.disabled=false; toast(String(e.message||e)); }
 }
 /* ---------- team view ---------- */
