@@ -1308,7 +1308,7 @@ function attentionItems(){
     }
   });
   const w={rd:0,am:1};
-  S.tasks.filter(t=>!t.done&&!isDormant(C(t.clientId))&&t.due<NOW().toISOString().slice(0,10)).forEach(t=>{
+  RT().filter(t=>!t.done&&!isDormant(C(t.clientId))&&t.due<NOW().toISOString().slice(0,10)).forEach(t=>{
     const c=t.clientId?C(t.clientId):null;
     items.push({aid:t.agentId,sev:'rd',t:esc(t.title)+' — task overdue',s:(c?esc(c.name)+' · ':'')+'due '+fdate(t.due)+' · '+esc(U(t.agentId).name),act:'Done',fn:"toggleTask('"+t.id+"')"});
   });
@@ -1781,7 +1781,7 @@ function bellFeed(){
       if(a.series&&String(a.dt||'').slice(0,10)!==a.series)return;
       T(a.clientId,at,'\ud83d\udcc5 '+(a.type||'Appointment')+' set with '+nm(a.agentId),apptWhen(a)+(a.by?' \u00b7 set by '+nm(a.by):''))});
     /* A task someone else made for you (or the system made for you), still open. */
-    S.tasks.forEach(t=>{ if(t.done||t.agentId!==meId||!recent(t.createdAt)||t.by===meId||t.plan==='web-lead')return;
+    S.tasks.forEach(t=>{ if(t.done||isChk(t)||t.agentId!==meId||!recent(t.createdAt)||t.by===meId||t.plan==='web-lead')return;
       const c=t.clientId?C(t.clientId):null; if(c&&c.archived)return;
       items.push({team:true,task:true,id:c?c.id:'',name:c?c.name:'no contact',title:'\u2705 New task for you',source:String(t.title||'').slice(0,80)+(t.due?' \u00b7 due '+fdate(t.due):'')+(t.by&&t.by!=='admin'?' \u00b7 from '+nm(t.by):''),ts:t.createdAt,assignee:meId})});
     /* Someone else touched a lead you work: a note or change, a call, a text they sent. One
@@ -1988,7 +1988,7 @@ function revByBiz(){
 }
 function vMyDay(){
   const today=NOW().toISOString().slice(0,10);
-  const myT=S.tasks.filter(t=>!t.done&&t.agentId===me.id&&t.due<=today).sort((a,b)=>a.due.localeCompare(b.due));
+  const myT=RT().filter(t=>!t.done&&t.agentId===me.id&&t.due<=today).sort((a,b)=>a.due.localeCompare(b.due));
   const myA=S.appts.filter(a=>!a.done&&a.agentId===me.id&&a.dt.slice(0,10)===today).sort((a,b)=>a.dt.localeCompare(b.dt));
   let h='<div class="card" style="margin-bottom:16px"><div class="sect-head" style="margin-bottom:8px"><h2 style="font-size:19px">My day</h2><span class="cnt">'+myT.length+' tasks · '+myA.length+' appointments</span></div>';
   if(!myT.length&&!myA.length)h+='<div class="allclear"><span class="sdot g"></span>Clear runway — go generate something.</div>';
@@ -2066,7 +2066,7 @@ function vMyDesk(){
 function vMyTasks(){
   const mid=me.id==='admin'?realUid():me.id;
   const today=NOW().toISOString().slice(0,10);
-  const mine=S.tasks.filter(t=>!t.done&&t.agentId===mid)
+  const mine=RT().filter(t=>!t.done&&t.agentId===mid)
     .sort((a,b)=>String(a.due||'9999-12-31').localeCompare(String(b.due||'9999-12-31')));
   let h='<div class="card" style="margin-top:16px"><div class="sect-head" style="margin-bottom:8px"><h2 style="font-size:18px">My tasks</h2><span class="cnt">assigned to you · '+mine.length+' open</span></div>';
   if(!mine.length)h+='<div class="allclear"><span class="sdot g"></span>No open tasks assigned to you.</div>';
@@ -2133,7 +2133,7 @@ function vDash(){
       '<span class="pill">'+moName+'</span></div>';
     const _assistN=S.deals.filter(d=>d.ownerFlag&&!isLost(d)&&!isArchived(d)).length;
     const _mid=me.id==='admin'?realUid():me.id;
-    const _myOpenN=S.tasks.filter(t=>!t.done&&t.agentId===_mid).length;
+    const _myOpenN=RT().filter(t=>!t.done&&t.agentId===_mid).length;
     h+='<div class="dtabs"><button class="dtab'+(dashTab!=='perf'&&dashTab!=='mine'?' on':'')+'" onclick="dashTab=\'today\';go(\'dash\')">Today'+(_assistN?' <span class="dtab-c">'+_assistN+'</span>':'')+'</button>'+
       '<button class="dtab'+(dashTab==='perf'?' on':'')+'" onclick="dashTab=\'perf\';go(\'dash\')">Performance</button>'+
       '<button class="dtab'+(dashTab==='mine'?' on':'')+'" onclick="dashTab=\'mine\';go(\'dash\')">My Tasks'+(_myOpenN?' <span class="dtab-c">'+_myOpenN+'</span>':'')+'</button></div>';
@@ -2236,10 +2236,10 @@ function vDash(){
     h+='<div class="sect">'+vRadar(4)+'</div>';
     h+=vAgentBoard(crew);
     {const today=NOW().toISOString().slice(0,10);
-     const stalled=S.deals.filter(d=>pipes.includes(d.pipe)&&!isFinal(d)&&!isArchived(d)&&S.tasks.some(t=>t.clientId===d.clientId&&!t.done&&t.due<today));
+     const stalled=S.deals.filter(d=>pipes.includes(d.pipe)&&!isFinal(d)&&!isArchived(d)&&RT().some(t=>t.clientId===d.clientId&&!t.done&&t.due<today));
      h+='<div class="sect"><div class="sect-head"><h2>Stalled leads</h2><span class="cnt">past their next action — need a nudge</span></div><div class="card" style="padding:6px 20px">';
      if(!stalled.length){h+='<div class="allclear"><span class="sdot g"></span>Nothing stalled — the team is on top of their next actions.</div>';}
-     else{h+=stalled.slice(0,10).map(d=>{const c=d.clientId?C(d.clientId):null;const ov=S.tasks.filter(t=>t.clientId===d.clientId&&!t.done&&t.due<today).sort((a,b)=>a.due.localeCompare(b.due))[0];return '<div class="kpirow"><span class="lab" style="flex:1">'+(c?'<span style="cursor:pointer;color:var(--gold2)" onclick="go(\'client\',\''+c.id+'\')">'+esc(c.name)+'</span>':esc(dealTitle(d)))+'<small>'+esc(PIPES[d.pipe].name)+' · '+esc(U(d.agentId).name)+(ov?' · overdue since '+fdate(ov.due):'')+'</small></span></div>';}).join('');
+     else{h+=stalled.slice(0,10).map(d=>{const c=d.clientId?C(d.clientId):null;const ov=RT().filter(t=>t.clientId===d.clientId&&!t.done&&t.due<today).sort((a,b)=>a.due.localeCompare(b.due))[0];return '<div class="kpirow"><span class="lab" style="flex:1">'+(c?'<span style="cursor:pointer;color:var(--gold2)" onclick="go(\'client\',\''+c.id+'\')">'+esc(c.name)+'</span>':esc(dealTitle(d)))+'<small>'+esc(PIPES[d.pipe].name)+' · '+esc(U(d.agentId).name)+(ov?' · overdue since '+fdate(ov.due):'')+'</small></span></div>';}).join('');
        if(stalled.length>10)h+='<div class="mut" style="font-size:12px;margin-top:6px">+ '+(stalled.length-10)+' more stalled</div>';}
      h+='</div></div>';}
         h+='<div class="two sect">'+vApptList('team')+vClosingTimeline('team')+'</div>';
@@ -2408,7 +2408,7 @@ function vRadar(cap){
   return h+'</div>';
 }
 function myTasks(){
-  let ts=S.tasks.slice();
+  let ts=RT();
   if(me.role==='agent')ts=ts.filter(t=>t.agentId===me.id);
   else if(me.role==='manager')ts=ts.filter(t=>{const u=U(t.agentId);return u&&u.business===me.business});
   /* appointment setter coordinates the whole team — sees all tasks */
@@ -2814,7 +2814,7 @@ function nextActionLine(d){
   if(isLost(d)||isFinal(d))return '';
   const cid=d.clientId; if(!cid)return '';
   const todayStr=NOW().toISOString().slice(0,10);
-  const open=S.tasks.filter(t=>t.clientId===cid&&!t.done);
+  const open=RT().filter(t=>t.clientId===cid&&!t.done);
   const tNext=open.slice().sort((a,b)=>String(a.due||'9999').localeCompare(String(b.due||'9999')))[0];
   const apNext=S.appts.filter(a=>a.clientId===cid&&!a.done&&new Date(a.dt)>=new Date(NOW().toDateString()))
                       .sort((a,b)=>new Date(a.dt)-new Date(b.dt))[0];
@@ -2834,7 +2834,7 @@ function actState(d){
   if(isLost(d))return ['x','Closed out — '+(d.lostReason||'not moving forward')];
   if(isFinal(d))return ['x','Closed'];
   const today=NOW().toISOString().slice(0,10);
-  const ts=S.tasks.filter(t=>t.clientId===d.clientId&&!t.done);
+  const ts=RT().filter(t=>t.clientId===d.clientId&&!t.done);
   if(ts.some(t=>t.due<today))return ['r','Overdue task — needs action'];
   const hasNext=ts.length||S.appts.some(a=>a.clientId===d.clientId&&!a.done&&new Date(a.dt)>=new Date(NOW().toDateString()));
   return hasNext?['g','Next step scheduled']:['x','Nothing scheduled — add a task'];
@@ -3238,6 +3238,12 @@ function leadAgentOf(c,d){
   if(c){const ds=S.deals.filter(x=>x.clientId===c.id&&x.agentId&&!isLost(x)).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));if(ds[0])return ds[0].agentId;}
   return c?c.genBy:null;
 }
+/* The stage checklist is not a to-do list (Carlos, 2026-12-31). Its items are stored as tasks
+   with plan 'ofgate' so the "Checklist to advance" box on the deal can tick them off, but they
+   were nine out of ten open tasks on the team and buried the real work. They now show only on
+   the deal: every task list, count, overdue alert and bell uses RT(), the real tasks. */
+function isChk(t){return !!t&&t.plan==='ofgate'}
+function RT(){return (S.tasks||[]).filter(function(t){return !isChk(t)})}
 function ensureOfStageTasks(d,idx){
   const cfg=d&&gateCfg(d.pipe); if(!cfg)return 0;
   const list=cfg.tasks[idx]; if(!list)return 0;
@@ -3708,7 +3714,7 @@ function vClient(id){
     const touches=S.touches.filter(t=>t.clientId===id);
     const lastT=[...touches.map(t=>t.ts),...tlAll.map(a=>a.ts)].sort().pop();
     const days=lastT?Math.floor((NOW()-new Date(lastT))/864e5):null;
-    const nt=S.tasks.filter(t=>!t.done&&t.clientId===id).sort((a,b)=>a.due.localeCompare(b.due))[0];
+    const nt=RT().filter(t=>!t.done&&t.clientId===id).sort((a,b)=>a.due.localeCompare(b.due))[0];
     const na=S.appts.filter(a=>!a.done&&a.clientId===id&&new Date(a.dt)>=NOW()).sort((a,b)=>a.dt.localeCompare(b.dt))[0];
     let nx='';
     if(na)nx='Appt — '+esc(na.type)+' · '+fdate(na.dt);
